@@ -21,7 +21,7 @@ import Foundation
 
 // MARK: - App language & version
 
-let duocastVersion = "1.9"
+let duocastVersion = "1.10"
 let duocastRepoURL = URL(string: "https://github.com/mixsad/DuoCast")!
 let duocastIssuesURL = URL(string: "https://github.com/mixsad/DuoCast/issues/new")!
 let duocastLatestReleaseAPI = URL(string: "https://api.github.com/repos/mixsad/DuoCast/releases/latest")!
@@ -372,7 +372,7 @@ enum SelfIdentity {
         let w = Int(CGDisplayPixelsWide(CGMainDisplayID()))
         let h = Int(CGDisplayPixelsHigh(CGMainDisplayID()))
         let hdrOn = UserDefaults.standard.bool(forKey: "receiverHDR")
-        return "{\"v\":1,\"app\":\"DuoCast Mac\",\"ver\":\"1.9\",\"id\":\"\(deviceId)\",\"name\":\"\(esc(hostName))\",\"model\":\"\(esc(model))\",\"ip\":\"\(localIPv4())\",\"port\":47777,\"discoverPort\":47779,\"width\":\(w),\"height\":\(h),\"refresh\":\(displayRefresh),\"monitors\":\(max(1, Int(count))),\"gpu\":\"\(esc(gpuName))\",\"hwdec\":true,\"busy\":\(busy ? "true" : "false"),\"hdr\":true,\"hdrEnabled\":\(hdrOn ? "true" : "false"),\"hdrDisplay\":\(hdrDisplayCapable ? "true" : "false"),\"hdrCodecs\":\"hevc-main10\",\"dv\":false}"
+        return "{\"v\":1,\"app\":\"DuoCast Mac\",\"ver\":\"1.10\",\"id\":\"\(deviceId)\",\"name\":\"\(esc(hostName))\",\"model\":\"\(esc(model))\",\"ip\":\"\(localIPv4())\",\"port\":47777,\"discoverPort\":47779,\"width\":\(w),\"height\":\(h),\"refresh\":\(displayRefresh),\"monitors\":\(max(1, Int(count))),\"gpu\":\"\(esc(gpuName))\",\"hwdec\":true,\"busy\":\(busy ? "true" : "false"),\"hdr\":true,\"hdrEnabled\":\(hdrOn ? "true" : "false"),\"hdrDisplay\":\(hdrDisplayCapable ? "true" : "false"),\"hdrCodecs\":\"hevc-main10\",\"dv\":false}"
     }
 }
 
@@ -1458,21 +1458,7 @@ struct ContentView: View {
 
     private var appHeader: some View {
         HStack(spacing: 13) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [Color.accentColor, Color.accentColor.opacity(0.72)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    .frame(width: 42, height: 42)
-                    .shadow(color: Color.accentColor.opacity(0.28), radius: 8, x: 0, y: 3)
-                Image(systemName: "display.2")
-                    .font(.system(size: 19, weight: .semibold))
-                    .foregroundStyle(.white)
-            }
+            BrandIcon(size: 44)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 7) {
                     Text("DuoCast")
@@ -2666,6 +2652,32 @@ final class UpdateManager: NSObject, ObservableObject, URLSessionDownloadDelegat
 
 // MARK: - Settings UI
 
+/// App 图标展示（自动读取当前 Bundle 的图标，与 Dock / 关于卡片保持同一套视觉）
+struct BrandIcon: View {
+    let size: CGFloat
+
+    var body: some View {
+        Group {
+            if let icon = NSApp.applicationIconImage {
+                Image(nsImage: icon)
+                    .resizable()
+                    .interpolation(.high)
+            } else {
+                RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
+                    .fill(LinearGradient(colors: [Color.accentColor, Color.accentColor.opacity(0.72)],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .overlay(
+                        Image(systemName: "display.2")
+                            .font(.system(size: size * 0.45, weight: .semibold))
+                            .foregroundStyle(.white)
+                    )
+            }
+        }
+        .frame(width: size, height: size)
+        .shadow(color: Color.black.opacity(0.16), radius: 7, x: 0, y: 3)
+    }
+}
+
 struct MotionButtonStyle: ButtonStyle {
     var pressedScale: CGFloat = 0.955
     func makeBody(configuration: Configuration) -> some View {
@@ -2863,16 +2875,7 @@ struct SettingsView: View {
             .buttonStyle(MotionButtonStyle())
             .help(lang.t("返回控制台（⌘[）", "Back to console"))
 
-            ZStack {
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .fill(LinearGradient(colors: [Color.accentColor, Color.accentColor.opacity(0.72)],
-                                         startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .frame(width: 42, height: 42)
-                    .shadow(color: Color.accentColor.opacity(0.28), radius: 8, x: 0, y: 3)
-                Image(systemName: "gearshape.fill")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(.white)
-            }
+            BrandIcon(size: 44)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 7) {
                     Text(lang.t("设置", "Settings")).font(.system(size: 23, weight: .bold))

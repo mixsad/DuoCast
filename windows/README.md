@@ -18,7 +18,7 @@ build_console.bat
 ```
 
 This compiles the receiver kernel (`DuoCastReceiver.exe`) and sender kernel (`DuoCastSender.exe`),
-then embeds both plus `console.xaml` into a single `..\dist\DuoCast.exe`.
+then embeds both plus `console.xaml`, `wechat_qr.jpg` and `duocast_icon.png` into a single `..\dist\DuoCast.exe`.
 
 脚本会编译接收内核 `DuoCastReceiver.exe` 与发送内核 `DuoCastSender.exe`，再把两者与
 `console.xaml` 一起嵌入单一的 `..\dist\DuoCast.exe`。
@@ -27,11 +27,13 @@ then embeds both plus `console.xaml` into a single `..\dist\DuoCast.exe`.
 
 | Path | Purpose |
 |---|---|
-| `windows/console.xaml` | WPF dark console (receive / send panels, device list, HDR switch, v1.9 Settings with instant 中文/English switching, updater UI, GitHub issue link, WeChat tip panel, GitHub footer) |
-| `windows/DuoCastConsole.cs` | Console logic, LAN discovery, pairing, embedded kernel extraction, v1.9 settings/i18n and GitHub Releases updater with automatic mirror fallback |
+| `windows/console.xaml` | WPF dark console (receive / send panels, device list, HDR switch, v1.10 Settings with instant 中文/English switching, updater UI, GitHub issue link, WeChat tip panel, GitHub footer) |
+| `windows/DuoCastConsole.cs` | Console logic, LAN discovery, pairing, embedded kernel extraction, v1.10 settings/i18n and GitHub Releases updater with automatic mirror fallback |
 | `windows/duocast_receiver.cpp` | Receive Mac stream, hardware H.264/HEVC decode, D3D11 present |
 | `windows/duocast_sender_win.cpp` | Capture Windows desktop, hardware encode, UDP send |
 | `windows/build_console.bat` | One-command build for the single-file client |
+| `windows/duocast.ico` | Multi-resolution Windows icon (16–256 px, used for the EXE/taskbar) |
+| `windows/duocast_icon.png` | Brand icon embedded into the WPF console header/settings/about |
 | `tools/test_sender.py`, `tools/test_input.py` | Protocol test helpers (no Mac required) |
 
 ## Runtime notes / 运行提示
@@ -39,12 +41,12 @@ then embeds both plus `console.xaml` into a single `..\dist\DuoCast.exe`.
 - The app extracts the embedded kernels to `%LOCALAPPDATA%\DuoCast\bin` on first launch.
 - UI preferences (such as the chosen language) are stored in `%LOCALAPPDATA%\DuoCast\console_prefs.txt`.
 - Logs live in `%LOCALAPPDATA%\DuoCast\`.
-- The v1.9 in-app updater checks `api.github.com`, downloads `DuoCast-v*-Windows.zip`, verifies and replaces `DuoCast.exe`, then restarts automatically; when direct GitHub downloads are unreachable it falls back to HTTPS mirrors.
+- The v1.10 in-app updater checks `api.github.com`, downloads `DuoCast-v*-Windows.zip`, verifies and replaces `DuoCast.exe`, then restarts automatically; when direct GitHub downloads are unreachable it falls back to HTTPS mirrors.
 - Allow TCP/UDP `47777` and UDP `47779` on private networks in Windows Firewall.
 - HDR10 receive requires the Microsoft HEVC Video Extension and Windows HDR enabled on the display;
   HDR10 send requires a GPU with HEVC Main10 hardware encoding.
-- v1.9 keeps the Windows feature set from v1.8 unchanged; the version bump keeps in-app update
-  checks aligned with the v1.9 macOS Universal release.
+- v1.10 refreshes the app icon across the EXE, taskbar, title bar, Settings header and About
+  card; console behavior and the update flow are unchanged from v1.9.
 
 - 首次启动会把内嵌内核释放到 `%LOCALAPPDATA%\DuoCast\bin`，日志位于 `%LOCALAPPDATA%\DuoCast\`。
 - 请在 Windows 防火墙中允许专用网络访问 TCP/UDP `47777` 与 UDP `47779`。

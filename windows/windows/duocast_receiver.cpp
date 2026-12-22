@@ -1634,7 +1634,7 @@ static std::string BuildDiscoveryJson(const sockaddr_in& requester) {
     bool hwCap = g.dxgiMgr != nullptr;
     char buf[2048];
     snprintf(buf, sizeof(buf),
-        "{\"v\":1,\"app\":\"DuoCast Windows\",\"ver\":\"1.9\",\"id\":\"%s\",\"name\":\"%s\",\"model\":\"%s\","
+        "{\"v\":1,\"app\":\"DuoCast Windows\",\"ver\":\"1.10\",\"id\":\"%s\",\"name\":\"%s\",\"model\":\"%s\","
         "\"ip\":\"%s\",\"port\":%d,\"discoverPort\":%d,\"width\":%d,\"height\":%d,\"refresh\":%d,\"monitors\":%d,"
         "\"gpu\":\"%s\",\"hwdec\":%s,\"busy\":%s,\"hdr\":true,\"hdrEnabled\":%s,\"hdrDisplay\":%s,\"hdrCodecs\":\"hevc-main10\",\"dv\":false}",
         JsonEsc(GetDeviceId()).c_str(), JsonEsc(name).c_str(), JsonEsc(model).c_str(),

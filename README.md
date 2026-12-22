@@ -38,6 +38,7 @@
 - **轻量到只有一个客户端**：macOS 只有一个 `DuoCast.app`，Windows 只有一个 `DuoCast.exe`（收发内核已内嵌）；没有云端、没有账号、没有遥测，画面只在你的局域网里点对点流动。
 - **原生支持 Intel Mac（v1.9）**：macOS 客户端是 **Universal 2 通用二进制**——同一个 `DuoCast.app` 同时内置 Apple Silicon（arm64）与 Intel（x86_64）原生代码，macOS 14+ 的 Intel 机型也能直接运行。Intel 端自动使用 SDR H.264 投屏；编码器按「低延迟硬件 → 标准硬件 → 软件」三级回退，x86_64 同样具备 SSE2 加速的同帧/微变化检测。
 - **细节到位**：HiDPI 2× 渲染让文字更锐利；自动按接收端屏幕匹配画布 / 分辨率 / 帧率 / 码率；键鼠转发默认关闭，鼠标直接操作虚拟屏里的 Mac 窗口，指哪打哪。
+- **原生质感的新图标（v1.10）**：极简扁平的“系统蓝双屏”图标，两块错位屏幕以负空间衔接；macOS 与 Windows 客户端、README 与设置页全部统一换新。
 - **设置页、双语与应用内更新（v1.8）**：新增设置页，可即时切换 **简体中文 / English**；直接在软件内检查并下载 GitHub Releases 更新（Windows 在直连受限时自动切换镜像）；一键去 GitHub 提 Issue、微信扫码打赏，并配上按压回弹、面板展开与爱心粒子等细节动效。
 
 ### 界面预览
@@ -48,18 +49,22 @@
   <img src="docs/screenshots/windows.png" width="49%" alt="DuoCast for Windows" />
 </p>
 <p align="center">
-  <img src="docs/screenshots/settings-zh.png" width="49%" alt="DuoCast v1.9 设置页（简体中文）" />
+  <img src="docs/screenshots/settings-zh.png" width="49%" alt="DuoCast v1.10 设置页（简体中文）" />
   &nbsp;
-  <img src="docs/screenshots/settings-en.png" width="49%" alt="DuoCast v1.9 Settings (English)" />
+  <img src="docs/screenshots/settings-en.png" width="49%" alt="DuoCast v1.10 Settings (English)" />
 </p>
 
-### v1.9 更新亮点
+### v1.10 更新亮点
 
-- **Intel Mac 原生支持**：`DuoCast.app` 内的控制台、发送端 `duocast-sender` 与接收端 `duocast-receiver` 全部编译为 **arm64 + x86_64 通用二进制**，一个安装包自动适配 Apple Silicon 与 Intel。
-- **Intel 编码链路加固**：视频编码器按「低延迟硬件 → 标准硬件 → 软件编码」自动回退，兼容不同年份的 Intel 核显 / 独显机型；Intel Mac 自动使用 SDR H.264（HDR10 采集需要 Apple Silicon + macOS 15+）。
-- **x86_64 性能优化**：画面差异检测（block sums）新增 SSE2 路径，与 Apple Silicon 的 NEON 路径保持同样流畅。
-- **更准确的设备发现**：Mac 广播的 GPU 字段改为真实显卡名称（如 `Intel UHD Graphics 630`、`AMD Radeon Pro 5500M`、`Apple M1 Pro`），并修正了旧版版本号未更新的问题。
-- **Windows 同步 v1.9**：功能与 v1.8 一致，版本号同步以便应用内更新正常衔接。
+- **全新应用图标**：采用极简扁平的「系统蓝双屏」设计——两块错位叠放的屏幕在圆角方形中衔接，用负空间表现“主屏 + 副屏”的扩展关系，透明圆角底更贴合 macOS 原生图标规范。
+- **全客户端统一换新**：macOS 的 Dock / 启动台 / 窗口标题与设置页、Windows 的 EXE 图标 / 任务栏 / 标题栏 / 设置页与关于卡片全部同步为新图标；README 与文档展示图也一并更新。
+- **截图与文档同步**：重新截取 v1.10 中英文设置页与主界面截图，版本号、下载文件名与更新说明保持两端一致。
+- **跟进 v1.9 的全部能力**：Apple Silicon + Intel 通用二进制、双向投屏、HDR10、智能发现、应用内更新与中英双语设置页均继续可用。
+
+### v1.9 更新亮点（历史）
+
+- **Intel Mac 原生支持**：控制台、发送端与接收端全部编译为 **arm64 + x86_64 通用二进制**，并加入三级 VideoToolbox 编码回退与 SSE2 帧差检测。
+- **Windows 同步 v1.9**：版本号对齐，保证应用内更新正常衔接。
 
 ### v1.8 更新亮点（历史）
 
@@ -75,8 +80,8 @@
 
 | 平台 | 文件 | 说明 |
 |---|---|---|
-| macOS | `DuoCast-v1.9-macOS.zip` | 解压后把 `DuoCast.app` 拖进「应用程序」；**Universal 二进制，Apple Silicon 与 Intel 通用**；首次打开需授予「屏幕录制」权限（键鼠转发才需要「辅助功能」） |
-| Windows | `DuoCast-v1.9-Windows.zip` | 解压后运行 `DuoCast.exe`，免安装、无需管理员权限；首次运行如遇防火墙提示请允许专用网络 |
+| macOS | `DuoCast-v1.10-macOS.zip` | 解压后把 `DuoCast.app` 拖进「应用程序」；**Universal 二进制，Apple Silicon 与 Intel 通用**；首次打开需授予「屏幕录制」权限（键鼠转发才需要「辅助功能」） |
+| Windows | `DuoCast-v1.10-Windows.zip` | 解压后运行 `DuoCast.exe`，免安装、无需管理员权限；首次运行如遇防火墙提示请允许专用网络 |
 
 **环境要求**：macOS 14+（**Apple Silicon 与 Intel 通用**；Intel Mac 投屏使用 SDR H.264；HDR 采集需要 Apple Silicon + macOS 15+）· Windows 10 1803+ / Windows 11（64 位）· 两台电脑连接同一个 Wi-Fi 或局域网（也可用数据线建立点对点网络）。
 
@@ -167,7 +172,7 @@ build_console.bat
 - **仅限可信局域网**：当前视频与输入通道未加密，不要把端口映射到公网；适合家里 / 办公室同一 Wi-Fi 或直连网线。
 - **不含音频与剪贴板同步**：专注把画面和基础键鼠做好。
 - **HDR10 采集需要 Apple Silicon + macOS 15+**：Intel Mac 发送端自动使用 SDR H.264；Windows 接收 HDR 需要系统 HEVC 视频扩展且显示器开启 Windows HDR；发送端需要支持 HEVC Main10 硬编的显卡。
-- **不同版本请同时升级**：发现协议与传输协议在 v1.5–v1.9 持续演进，两端保持同一版本体验最佳。
+- **不同版本请同时升级**：发现协议与传输协议在 v1.5–v1.10 持续演进，两端保持同一版本体验最佳。
 
 ### 给个 Star ⭐
 
@@ -194,6 +199,7 @@ build_console.bat
 - **One client per platform, no bloat**: a single `DuoCast.app` on macOS and a single `DuoCast.exe` on Windows (both sender and receiver kernels embedded). No cloud, no account, no telemetry — pixels only travel peer-to-peer on your LAN.
 - **Native Intel Mac support (v1.9)**: the macOS app is a **Universal 2 binary** — one `DuoCast.app` ships native arm64 (Apple Silicon) and x86_64 (Intel) code, so Intel Macs on macOS 14+ run it natively. Intel Macs cast SDR H.264, with a three-tier VideoToolbox fallback (low-latency hardware → standard hardware → software) and SSE2-accelerated frame-difference detection on x86_64.
 - **Thoughtful details**: HiDPI 2× rendering keeps text crisp; canvas, stream resolution, frame rate, and bitrate auto-adapt to the receiver's display. Cursor and keyboard forwarding is off by default, so you simply operate Mac windows inside the virtual display with native precision.
+- **Native-feeling new icon (v1.10)**: a minimal flat “system blue dual-screen” mark where two offset screens connect through negative space; applied across the macOS and Windows clients, README and Settings.
 - **Settings, bilingual UI & in-app updates (v1.8)**: switch between 简体中文 and English instantly from the new Settings page; check and download GitHub Releases updates without leaving the app (Windows falls back to mirrors automatically when GitHub is restricted); open a GitHub Issue, tip via WeChat QR, with tactile press/spring motion and heart-particle details.
 
 ### Screenshots
@@ -204,18 +210,22 @@ build_console.bat
   <img src="docs/screenshots/windows.png" width="49%" alt="DuoCast for Windows" />
 </p>
 <p align="center">
-  <img src="docs/screenshots/settings-zh.png" width="49%" alt="DuoCast v1.9 Settings (简体中文)" />
+  <img src="docs/screenshots/settings-zh.png" width="49%" alt="DuoCast v1.10 Settings (简体中文)" />
   &nbsp;
-  <img src="docs/screenshots/settings-en.png" width="49%" alt="DuoCast v1.9 Settings (English)" />
+  <img src="docs/screenshots/settings-en.png" width="49%" alt="DuoCast v1.10 Settings (English)" />
 </p>
 
-### What's new in v1.9
+### What's new in v1.10
 
-- **Native Intel Mac support**: the console, `duocast-sender`, and `duocast-receiver` inside `DuoCast.app` are all built as **arm64 + x86_64 Universal binaries**, so one download works natively on both Apple Silicon and Intel Macs.
-- **Hardened Intel encoding pipeline**: VideoToolbox encoding falls back automatically from low-latency hardware → standard hardware → software, covering Intel integrated and discrete GPUs across model years. Intel Macs cast SDR H.264 (HDR10 capture still requires Apple Silicon + macOS 15+).
-- **x86_64 performance work**: the frame-difference detector (block sums) now has an SSE2 path matching the Apple Silicon NEON path.
-- **Accurate LAN discovery**: the Mac now advertises its real GPU name (e.g. `Intel UHD Graphics 630`, `AMD Radeon Pro 5500M`, `Apple M1 Pro`) and reports the current app version correctly.
-- **Windows synced to v1.9**: same feature set as v1.8, with the version bumped so in-app updates connect cleanly.
+- **New app icon**: a minimal, flat “system blue dual-screen” mark — two offset screens joined by negative space inside a rounded square, capturing the main-display + second-screen idea with a clean transparent macOS-style silhouette.
+- **Every client refreshed**: the new icon now appears in the macOS Dock, Launchpad, window and Settings page, and in the Windows EXE, taskbar, title bar, Settings header and About card. README and screenshots are updated to match.
+- **Fresh screenshots & docs**: macOS and Windows screenshots, version strings, download names and release notes are synchronized across both platforms.
+- **Everything from v1.9 included**: Apple Silicon + Intel Universal 2 binaries, bidirectional casting, HDR10, LAN discovery, in-app updates and the bilingual Settings page all remain available.
+
+### What's new in v1.9 (previous)
+
+- **Native Intel Mac support**: console, sender and receiver are all **arm64 + x86_64 Universal binaries**, with a three-tier VideoToolbox fallback and SSE2 frame-difference detection.
+- **Windows synced to v1.9**: version aligned so in-app updates connect cleanly.
 
 ### What's new in v1.8 (previous)
 
@@ -231,8 +241,8 @@ Get the latest build from **[Releases](https://github.com/mixsad/DuoCast/release
 
 | Platform | File | Notes |
 |---|---|---|
-| macOS | `DuoCast-v1.9-macOS.zip` | Unzip and move `DuoCast.app` to Applications. **Universal binary for Apple Silicon and Intel.** Grant **Screen Recording** on first launch; **Accessibility** is only needed for input forwarding. |
-| Windows | `DuoCast-v1.9-Windows.zip` | Unzip and run `DuoCast.exe`. No installer or admin rights required. If Windows Firewall prompts, allow private networks. |
+| macOS | `DuoCast-v1.10-macOS.zip` | Unzip and move `DuoCast.app` to Applications. **Universal binary for Apple Silicon and Intel.** Grant **Screen Recording** on first launch; **Accessibility** is only needed for input forwarding. |
+| Windows | `DuoCast-v1.10-Windows.zip` | Unzip and run `DuoCast.exe`. No installer or admin rights required. If Windows Firewall prompts, allow private networks. |
 
 **Requirements**: macOS 14+ (**Apple Silicon and Intel Universal**; Intel Macs cast SDR H.264; HDR capture requires Apple Silicon + macOS 15+) · Windows 10 1803+ / Windows 11 (64-bit) · both computers on the same Wi-Fi or LAN (a direct data cable also works).
 
@@ -323,7 +333,7 @@ The script builds the receiver and sender kernels, then embeds both plus `consol
 - **Trusted LAN only**: video and input channels are currently unencrypted. Do not expose the ports to the public internet; use it at home or in a trusted office network.
 - **No audio or clipboard sync**: the project focuses on a great picture and basic input.
 - **HDR10 capture requires Apple Silicon + macOS 15+**: Intel Macs automatically send SDR H.264; the Windows HEVC Video Extension and Windows HDR enabled on the receiver are needed for HDR playback; the sender needs a GPU with HEVC Main10 hardware encoding.
-- **Keep both ends on the same version**: discovery and transport evolved through v1.5–v1.9.
+- **Keep both ends on the same version**: discovery and transport evolved through v1.5–v1.10.
 
 ### Star the project ⭐
 

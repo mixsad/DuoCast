@@ -1,18 +1,16 @@
-DuoCast v1.9 for Windows
-========================
+DuoCast v1.10 for Windows
+=========================
 
 Turn an idle Windows laptop into a wireless second screen for your Mac —
 and send Windows to Mac, too.
 
-What's new in v1.9
-------------------
-- The macOS app is now a Universal binary supporting both Apple Silicon and
-  Intel Macs (macOS 14+). Intel Macs use SDR H.264 casting with automatic
-  hardware/software VideoToolbox encoder fallback.
-- Device discovery now reports the Mac's real GPU name and app version v1.9.
-- Windows keeps all v1.8 features (Settings, 中文/English switching, in-app
-  updates, GitHub Issue link, WeChat tip QR); version bumped to v1.9 to stay
-  in sync with the release.
+What's new in v1.10
+-------------------
+- New minimal flat "system blue dual-screen" app icon, refreshed across the
+  EXE, taskbar, title bar, Settings header and About card.
+- All v1.9 capabilities remain: bidirectional Mac <-> Windows casting, HDR10,
+  LAN auto-discovery, in-app updates, and bilingual 中文/English Settings.
+- Windows keeps full parity with DuoCast v1.10 for macOS.
 
 Quick start
 -----------
@@ -29,18 +27,17 @@ Notes
 - Language, updates and support live behind the top-right "设置 / Settings" button.
 - Project & source: https://github.com/mixsad/DuoCast
 
-DuoCast v1.9 Windows 版
+DuoCast v1.10 Windows 版
 =======================
 把闲置的 Windows 笔记本变成 Mac 的无线副屏，也支持把 Windows 画面投到 Mac。
 
-v1.9 更新亮点
--------------
-- macOS 客户端升级为 Apple Silicon + Intel 通用二进制，支持 macOS 14+ 的
-  英特尔 Mac；Intel Mac 使用 SDR H.264 投屏，VideoToolbox 编码器支持自动
-  硬件/软件回退。
-- 设备发现会显示 Mac 的真实 GPU 名称，版本号同步为 v1.9。
-- Windows 端保留 v1.8 的全部功能（设置页、中英切换、应用内更新、GitHub
-  Issue、微信打赏），版本号同步为 v1.9。
+v1.10 更新亮点
+--------------
+- 启用全新极简扁平「系统蓝双屏」应用图标，并同步到 EXE、任务栏、标题栏、
+  设置页与关于卡片。
+- 保留 v1.9 全部能力：Mac ↔ Windows 双向投屏、HDR10、局域网自动发现、
+  应用内更新与中英双语设置页。
+- 与 macOS 端 v1.10 功能对齐、版本号同步。
 
 快速开始
 --------

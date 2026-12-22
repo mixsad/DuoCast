@@ -35,8 +35,11 @@ build_gui_slice x86_64
 lipo -create "$TMP/DuoCast-arm64" "$TMP/DuoCast-x86_64" -output "$GUI_DIR/DuoCast"
 
 echo "[2/4] 生成图标 ..."
-if [ ! -f "$GUI_DIR/AppIcon.icns" ]; then
-  swift "$GUI_DIR/make_icon.swift" "$GUI_DIR/icon_1024.png"
+if [ ! -f "$GUI_DIR/icon_1024.png" ]; then
+  echo "找不到图标母版 $GUI_DIR/icon_1024.png"
+  exit 1
+fi
+if [ ! -f "$GUI_DIR/AppIcon.icns" ] || [ "$GUI_DIR/icon_1024.png" -nt "$GUI_DIR/AppIcon.icns" ]; then
   rm -rf "$GUI_DIR/AppIcon.iconset"
   mkdir "$GUI_DIR/AppIcon.iconset"
   for s in 16 32 128 256 512; do
@@ -66,8 +69,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
     <key>CFBundleName</key><string>DuoCast</string>
     <key>CFBundleDisplayName</key><string>DuoCast</string>
     <key>CFBundleIdentifier</key><string>com.duocast.control</string>
-    <key>CFBundleVersion</key><string>1.9</string>
-    <key>CFBundleShortVersionString</key><string>1.9</string>
+    <key>CFBundleVersion</key><string>1.10</string>
+    <key>CFBundleShortVersionString</key><string>1.10</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleExecutable</key><string>DuoCast</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>

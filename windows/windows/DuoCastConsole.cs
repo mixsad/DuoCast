@@ -94,7 +94,7 @@ namespace DuoCastConsole
     {
         private const int kDiscoveryPort = 47779;
         private const int kDefaultPort = 47777;
-        private const string kVersion = "1.9";
+        private const string kVersion = "1.10";
         private const string kGitHubUrl = "https://github.com/mixsad/DuoCast";
         private const string kIssuesUrl = "https://github.com/mixsad/DuoCast/issues/new";
         private const string kLatestReleaseApi = "https://api.github.com/repos/mixsad/DuoCast/releases/latest";
@@ -207,6 +207,7 @@ namespace DuoCastConsole
             InitLocalInfo();
             RefreshDynamicTexts();
             LoadQrImage();
+            LoadBrandIcons();
             AttachEvents();
             InitSettingsUi();
             StartDiscovery();
@@ -463,6 +464,27 @@ namespace DuoCastConsole
                     bi.EndInit();
                     bi.Freeze();
                     _tipQrImage.Source = bi;
+                }
+            }
+            catch { }
+        }
+
+        private void LoadBrandIcons()
+        {
+            try
+            {
+                using (Stream rs = Assembly.GetExecutingAssembly().GetManifestResourceStream("duocast_icon.png"))
+                {
+                    if (rs == null) return;
+                    BitmapImage bi = new BitmapImage();
+                    bi.BeginInit();
+                    bi.StreamSource = rs;
+                    bi.CacheOption = BitmapCacheOption.OnLoad;
+                    bi.EndInit();
+                    bi.Freeze();
+                    Image header = N<Image>("HeaderIcon"); if (header != null) header.Source = bi;
+                    Image settings = N<Image>("SettingsIcon"); if (settings != null) settings.Source = bi;
+                    Image about = N<Image>("AboutIcon"); if (about != null) about.Source = bi;
                 }
             }
             catch { }
