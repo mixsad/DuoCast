@@ -10,7 +10,7 @@
 <p>
   <a href="https://github.com/mixsad/DuoCast/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/mixsad/DuoCast?style=flat-square&label=release&color=0A84FF"></a>
   <img alt="Platform" src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows-6E56CF?style=flat-square">
-  <img alt="License" src="https://img.shields.io/badge/license-MIT-3DA639?style=flat-square">
+  <img alt="License" src="https://img.shields.io/badge/license-Apache%202.0-3DA639?style=flat-square">
   <img alt="HDR10" src="https://img.shields.io/badge/HDR10-bidirectional-00A8A8?style=flat-square">
 </p>
 
@@ -36,6 +36,7 @@
 - **不打断你正在做的事**：接收窗口默认窗口化，不会一启动就全屏盖住所有应用；需要沉浸时再切全屏。Mac 端「一键关闭虚拟屏」会立即结束采集、编码和虚拟屏进程，性能占用马上清零。
 - **轻量到只有一个客户端**：macOS 只有一个 `DuoCast.app`，Windows 只有一个 `DuoCast.exe`（收发内核已内嵌）；没有云端、没有账号、没有遥测，画面只在你的局域网里点对点流动。
 - **细节到位**：HiDPI 2× 渲染让文字更锐利；自动按接收端屏幕匹配画布 / 分辨率 / 帧率 / 码率；键鼠转发默认关闭，鼠标直接操作虚拟屏里的 Mac 窗口，指哪打哪。
+- **设置页、双语与应用内更新（v1.8）**：新增设置页，可即时切换 **简体中文 / English**；直接在软件内检查并下载 GitHub Releases 更新（Windows 在直连受限时自动切换镜像）；一键去 GitHub 提 Issue、微信扫码打赏，并配上按压回弹、面板展开与爱心粒子等细节动效。
 
 ### 界面预览
 
@@ -44,6 +45,19 @@
   &nbsp;
   <img src="docs/screenshots/windows.png" width="49%" alt="DuoCast for Windows" />
 </p>
+<p align="center">
+  <img src="docs/screenshots/settings-zh.png" width="49%" alt="DuoCast v1.8 设置页（简体中文）" />
+  &nbsp;
+  <img src="docs/screenshots/settings-en.png" width="49%" alt="DuoCast v1.8 Settings (English)" />
+</p>
+
+### v1.8 更新亮点
+
+- **全新设置页**：界面语言一键切换（简体中文 / English），所有主界面与设置页文案即时更新，并在本机记住你的选择。
+- **应用内检查并安装更新**：直接读取 GitHub Releases，发现新版本后可查看发布说明、一键下载并自动替换重启；Windows 端带文件校验，并在直连 GitHub 受限时自动切换可用镜像。
+- **联系与支持**：设置页内置「在 GitHub 提 Issue」和「微信打赏」按钮，扫码即可支持作者。
+- **更细腻的动效**：按钮按压回弹、打赏面板展开、爱心粒子等细节按迪士尼动画原则打磨，主次动作分层更自然。
+- **许可证升级**：项目开源协议更新为 **Apache License 2.0**。
 
 ### 下载安装
 
@@ -51,8 +65,8 @@
 
 | 平台 | 文件 | 说明 |
 |---|---|---|
-| macOS | `DuoCast-v1.7-macOS.zip` | 解压后把 `DuoCast.app` 拖进「应用程序」；首次打开需授予「屏幕录制」权限（键鼠转发才需要「辅助功能」） |
-| Windows | `DuoCast-v1.7-Windows.zip` | 解压后运行 `DuoCast.exe`，免安装、无需管理员权限；首次运行如遇防火墙提示请允许专用网络 |
+| macOS | `DuoCast-v1.8-macOS.zip` | 解压后把 `DuoCast.app` 拖进「应用程序」；首次打开需授予「屏幕录制」权限（键鼠转发才需要「辅助功能」） |
+| Windows | `DuoCast-v1.8-Windows.zip` | 解压后运行 `DuoCast.exe`，免安装、无需管理员权限；首次运行如遇防火墙提示请允许专用网络 |
 
 **环境要求**：macOS 14+（Apple Silicon 推荐；HDR 采集需要 Apple Silicon + macOS 15+）· Windows 10 1803+ / Windows 11（64 位）· 两台电脑连接同一个 Wi-Fi 或局域网（也可用数据线建立点对点网络）。
 
@@ -143,7 +157,7 @@ build_console.bat
 - **仅限可信局域网**：当前视频与输入通道未加密，不要把端口映射到公网；适合家里 / 办公室同一 Wi-Fi 或直连网线。
 - **不含音频与剪贴板同步**：专注把画面和基础键鼠做好。
 - **HDR10 需要两端配合**：Mac 需 Apple Silicon + macOS 15+；Windows 接收 HDR 需要系统 HEVC 视频扩展且显示器开启 Windows HDR；发送端需要支持 HEVC Main10 硬编的显卡。
-- **不同版本请同时升级**：发现协议与传输协议在 v1.5–v1.7 持续演进，两端保持同一版本体验最佳。
+- **不同版本请同时升级**：发现协议与传输协议在 v1.5–v1.8 持续演进，两端保持同一版本体验最佳。
 
 ### 给个 Star ⭐
 
@@ -169,6 +183,7 @@ build_console.bat
 - **Never gets in your way**: the receiver opens in a window by default instead of covering everything on launch; switch to fullscreen when you want it. On macOS, **Close Virtual Display** immediately stops capture, encoding, and the virtual display so the performance cost drops to zero.
 - **One client per platform, no bloat**: a single `DuoCast.app` on macOS and a single `DuoCast.exe` on Windows (both sender and receiver kernels embedded). No cloud, no account, no telemetry — pixels only travel peer-to-peer on your LAN.
 - **Thoughtful details**: HiDPI 2× rendering keeps text crisp; canvas, stream resolution, frame rate, and bitrate auto-adapt to the receiver's display. Cursor and keyboard forwarding is off by default, so you simply operate Mac windows inside the virtual display with native precision.
+- **Settings, bilingual UI & in-app updates (v1.8)**: switch between 简体中文 and English instantly from the new Settings page; check and download GitHub Releases updates without leaving the app (Windows falls back to mirrors automatically when GitHub is restricted); open a GitHub Issue, tip via WeChat QR, with tactile press/spring motion and heart-particle details.
 
 ### Screenshots
 
@@ -177,6 +192,19 @@ build_console.bat
   &nbsp;
   <img src="docs/screenshots/windows.png" width="49%" alt="DuoCast for Windows" />
 </p>
+<p align="center">
+  <img src="docs/screenshots/settings-zh.png" width="49%" alt="DuoCast v1.8 Settings (简体中文)" />
+  &nbsp;
+  <img src="docs/screenshots/settings-en.png" width="49%" alt="DuoCast v1.8 Settings (English)" />
+</p>
+
+### What's new in v1.8
+
+- **Brand-new Settings page**: switch the entire console between 简体中文 and English instantly; the choice is remembered on this device.
+- **In-app update check & install**: reads GitHub Releases directly, shows release notes, downloads the update, verifies it, replaces the app, and restarts automatically. The Windows updater also falls back to working mirrors when direct GitHub access is restricted.
+- **Contact & support**: one-click “Open a GitHub Issue” and a WeChat tip card with QR code right in Settings.
+- **Refined motion**: press-and-spring button feedback, an expanding tip panel, and heart-particle details follow Disney animation principles with clear primary/secondary action layering.
+- **License upgrade**: the project is now released under the **Apache License 2.0**.
 
 ### Download
 
@@ -184,8 +212,8 @@ Get the latest build from **[Releases](https://github.com/mixsad/DuoCast/release
 
 | Platform | File | Notes |
 |---|---|---|
-| macOS | `DuoCast-v1.7-macOS.zip` | Unzip and move `DuoCast.app` to Applications. Grant **Screen Recording** on first launch; **Accessibility** is only needed for input forwarding. |
-| Windows | `DuoCast-v1.7-Windows.zip` | Unzip and run `DuoCast.exe`. No installer or admin rights required. If Windows Firewall prompts, allow private networks. |
+| macOS | `DuoCast-v1.8-macOS.zip` | Unzip and move `DuoCast.app` to Applications. Grant **Screen Recording** on first launch; **Accessibility** is only needed for input forwarding. |
+| Windows | `DuoCast-v1.8-Windows.zip` | Unzip and run `DuoCast.exe`. No installer or admin rights required. If Windows Firewall prompts, allow private networks. |
 
 **Requirements**: macOS 14+ (Apple Silicon recommended; HDR capture requires Apple Silicon + macOS 15+) · Windows 10 1803+ / Windows 11 (64-bit) · both computers on the same Wi-Fi or LAN (a direct data cable also works).
 
@@ -276,7 +304,7 @@ The script builds the receiver and sender kernels, then embeds both plus `consol
 - **Trusted LAN only**: video and input channels are currently unencrypted. Do not expose the ports to the public internet; use it at home or in a trusted office network.
 - **No audio or clipboard sync**: the project focuses on a great picture and basic input.
 - **HDR10 needs both ends**: Apple Silicon + macOS 15+ on Mac; the Windows HEVC Video Extension and Windows HDR enabled on the receiver; a GPU with HEVC Main10 hardware encoding on the sender.
-- **Keep both ends on the same version**: discovery and transport evolved through v1.5–v1.7.
+- **Keep both ends on the same version**: discovery and transport evolved through v1.5–v1.8.
 
 ### Star the project ⭐
 
@@ -288,4 +316,8 @@ If DuoCast gives your idle laptop a meaningful second life, consider leaving a *
 
 ## License
 
-[MIT](LICENSE) © 2026 [mixsad](https://github.com/mixsad)
+[Apache License 2.0](LICENSE) · Copyright © 2026 [mixsad](https://github.com/mixsad)
+
+DuoCast is free and open source. If it gives your idle laptop a second life, a ⭐ or a tip via the in-app WeChat QR is greatly appreciated.
+
+[⬆ Back to top](#duocast)

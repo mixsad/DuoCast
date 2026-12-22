@@ -70,13 +70,23 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="b" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="9" Padding="{TemplateBinding Padding}">
+            <Border x:Name="b" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="9" Padding="{TemplateBinding Padding}" RenderTransformOrigin="0.5,0.5">
+              <Border.RenderTransform><ScaleTransform x:Name="scale"/></Border.RenderTransform>
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#212B40"/><Setter TargetName="b" Property="BorderBrush" Value="#3B4A66"/></Trigger>
-              <Trigger Property="IsPressed" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.7"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.82"/></Trigger>
               <Trigger Property="IsEnabled" Value="False"><Setter TargetName="b" Property="Opacity" Value="0.4"/></Trigger>
+              <EventTrigger RoutedEvent="PreviewMouseLeftButtonDown">
+                <BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleX" To="0.955" Duration="0:0:0.07"/><DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleY" To="0.955" Duration="0:0:0.07"/></Storyboard></BeginStoryboard>
+              </EventTrigger>
+              <EventTrigger RoutedEvent="PreviewMouseLeftButtonUp">
+                <BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.28"><DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="0.35"/></DoubleAnimation.EasingFunction></DoubleAnimation><DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.28"><DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="0.35"/></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></BeginStoryboard>
+              </EventTrigger>
+              <EventTrigger RoutedEvent="MouseLeave">
+                <BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.16"/><DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.16"/></Storyboard></BeginStoryboard>
+              </EventTrigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
@@ -94,13 +104,23 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="12" Padding="{TemplateBinding Padding}">
+            <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="12" Padding="{TemplateBinding Padding}" RenderTransformOrigin="0.5,0.5">
+              <Border.RenderTransform><ScaleTransform x:Name="scale"/></Border.RenderTransform>
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{StaticResource AccentGradientHover}"/></Trigger>
-              <Trigger Property="IsPressed" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.82"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.86"/></Trigger>
               <Trigger Property="IsEnabled" Value="False"><Setter TargetName="b" Property="Opacity" Value="0.4"/></Trigger>
+              <EventTrigger RoutedEvent="PreviewMouseLeftButtonDown">
+                <BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleX" To="0.955" Duration="0:0:0.07"/><DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleY" To="0.955" Duration="0:0:0.07"/></Storyboard></BeginStoryboard>
+              </EventTrigger>
+              <EventTrigger RoutedEvent="PreviewMouseLeftButtonUp">
+                <BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.28"><DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="0.35"/></DoubleAnimation.EasingFunction></DoubleAnimation><DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.28"><DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="0.35"/></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></BeginStoryboard>
+              </EventTrigger>
+              <EventTrigger RoutedEvent="MouseLeave">
+                <BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.16"/><DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.16"/></Storyboard></BeginStoryboard>
+              </EventTrigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
@@ -170,7 +190,8 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="RadioButton">
-            <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="10" Padding="20,9">
+            <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="10" Padding="20,9" RenderTransformOrigin="0.5,0.5">
+              <Border.RenderTransform><ScaleTransform x:Name="scale"/></Border.RenderTransform>
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
@@ -186,6 +207,15 @@
                 </MultiTrigger.Conditions>
                 <Setter TargetName="b" Property="Background" Value="#1D2638"/>
               </MultiTrigger>
+              <EventTrigger RoutedEvent="PreviewMouseLeftButtonDown">
+                <BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleX" To="0.955" Duration="0:0:0.07"/><DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleY" To="0.955" Duration="0:0:0.07"/></Storyboard></BeginStoryboard>
+              </EventTrigger>
+              <EventTrigger RoutedEvent="PreviewMouseLeftButtonUp">
+                <BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.28"><DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="0.35"/></DoubleAnimation.EasingFunction></DoubleAnimation><DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.28"><DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="0.35"/></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></BeginStoryboard>
+              </EventTrigger>
+              <EventTrigger RoutedEvent="MouseLeave">
+                <BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.16"/><DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.16"/></Storyboard></BeginStoryboard>
+              </EventTrigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
@@ -218,6 +248,78 @@
         </Setter.Value>
       </Setter>
     </Style>
+  <Style x:Key="TileBtn" TargetType="Button">
+      <Setter Property="Foreground" Value="#EAF1FC"/>
+      <Setter Property="Background" Value="#0E1522"/>
+      <Setter Property="BorderBrush" Value="#243149"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="b" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="12" Padding="12,11" RenderTransformOrigin="0.5,0.5">
+              <Border.RenderTransform><ScaleTransform x:Name="scale"/></Border.RenderTransform>
+              <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="b" Property="Background" Value="#13253B"/>
+                <Setter TargetName="b" Property="BorderBrush" Value="#37659C"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="b" Property="Opacity" Value="0.86"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="b" Property="Opacity" Value="0.45"/>
+              </Trigger>
+              <EventTrigger RoutedEvent="PreviewMouseLeftButtonDown">
+                <BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleX" To="0.955" Duration="0:0:0.07"/><DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleY" To="0.955" Duration="0:0:0.07"/></Storyboard></BeginStoryboard>
+              </EventTrigger>
+              <EventTrigger RoutedEvent="PreviewMouseLeftButtonUp">
+                <BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.3"><DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="0.4"/></DoubleAnimation.EasingFunction></DoubleAnimation><DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.3"><DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="0.4"/></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></BeginStoryboard>
+              </EventTrigger>
+              <EventTrigger RoutedEvent="MouseLeave">
+                <BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.18"/><DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.18"/></Storyboard></BeginStoryboard>
+              </EventTrigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="LangSeg" TargetType="RadioButton">
+      <Setter Property="Foreground" Value="#98A2B6"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RadioButton">
+            <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="9" Padding="20,8">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="b" Property="Background" Value="{StaticResource AccentGradient}"/>
+                <Setter Property="Foreground" Value="#FFFFFF"/>
+                <Setter Property="FontWeight" Value="SemiBold"/>
+              </Trigger>
+              <MultiTrigger>
+                <MultiTrigger.Conditions>
+                  <Condition Property="IsMouseOver" Value="True"/>
+                  <Condition Property="IsChecked" Value="False"/>
+                </MultiTrigger.Conditions>
+                <Setter TargetName="b" Property="Background" Value="#1D2638"/>
+                <Setter Property="Foreground" Value="#DCE6F5"/>
+              </MultiTrigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
   <Style x:Key="FooterLinkBtn" TargetType="Button">
       <Setter Property="Foreground" Value="#A9B4C8"/>
       <Setter Property="Background" Value="Transparent"/>
@@ -280,15 +382,21 @@
             <TextBlock Text="&#xE7F8;" FontFamily="Segoe MDL2 Assets" FontSize="13.5" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
           </Border>
           <TextBlock Text="DuoCast" FontSize="15" FontWeight="SemiBold" Foreground="#F5F7FA" Margin="10,0,0,0" VerticalAlignment="Center"/>
-          <TextBlock Text="Windows 控制台" FontSize="12.5" Foreground="#8C96AA" Margin="8,0,0,0" VerticalAlignment="Center"/>
+          <TextBlock x:Name="HeaderSub" Text="Windows 控制台" FontSize="12.5" Foreground="#8C96AA" Margin="8,0,0,0" VerticalAlignment="Center"/>
           <Border Background="#11223A" BorderBrush="#1E426F" BorderThickness="1" CornerRadius="7" Padding="7,2" Margin="10,0,0,0" VerticalAlignment="Center">
-            <TextBlock Text="v1.7" FontSize="10.5" FontWeight="SemiBold" Foreground="#7CC8FF"/>
+            <TextBlock x:Name="HeaderVer" Text="v1.8" FontSize="10.5" FontWeight="SemiBold" Foreground="#7CC8FF"/>
           </Border>
         </StackPanel>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-          <Border Background="#101622" BorderBrush="#1E2839" BorderThickness="1" CornerRadius="9" Padding="10,4" Margin="0,0,12,0" VerticalAlignment="Center">
+          <Border Background="#101622" BorderBrush="#1E2839" BorderThickness="1" CornerRadius="9" Padding="10,4" Margin="0,0,10,0" VerticalAlignment="Center">
             <TextBlock x:Name="LocalChip" Text="本机 · WUHU-HAHA" FontSize="11.5" Foreground="#8C97AC" VerticalAlignment="Center"/>
           </Border>
+          <Button x:Name="BtnSettings" Style="{StaticResource GhostBtn}" Padding="11,6" Margin="0,0,8,0" VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="11.5" Foreground="#BFD8F7" VerticalAlignment="Center" Margin="0,0,6,0"/>
+              <TextBlock Text="设置" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            </StackPanel>
+          </Button>
           <Button x:Name="BtnMin" Width="34" Height="30" Background="Transparent" BorderThickness="0" Cursor="Hand" ToolTip="最小化">
             <Button.Template>
               <ControlTemplate TargetType="Button">
@@ -313,7 +421,7 @@
       </Grid>
 
       <!-- Hero -->
-      <Grid Grid.Row="1" Margin="24,8,24,12">
+      <Grid x:Name="Hero" Grid.Row="1" Margin="24,8,24,12">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*"/>
           <ColumnDefinition Width="Auto"/>
@@ -332,7 +440,7 @@
       </Grid>
 
       <!-- Content -->
-      <Grid Grid.Row="2" Margin="24,0,24,10">
+      <Grid x:Name="MainContent" Grid.Row="2" Margin="24,0,24,10">
         <!-- RECEIVE PANEL -->
         <Grid x:Name="RecvPanel">
           <Grid.ColumnDefinitions>
@@ -575,6 +683,227 @@
             </Border>
           </StackPanel>
         </Grid>
+      </Grid>
+
+      <!-- SETTINGS PANEL -->
+      <Grid x:Name="SettingsPanel" Grid.Row="1" Grid.RowSpan="2" Margin="24,6,24,10" Visibility="Collapsed">
+        <ScrollViewer VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel>
+            <Grid Margin="0,2,0,13">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Button x:Name="BtnSettingsBack" Style="{StaticResource GhostBtn}" Padding="12,7" VerticalAlignment="Center">
+                  <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE72B;" FontFamily="Segoe MDL2 Assets" FontSize="10.5" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBlock Text="返回" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                  </StackPanel>
+                </Button>
+                <Border Width="42" Height="42" CornerRadius="12" Margin="14,0,0,0" Background="{StaticResource AccentGradient}">
+                  <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="19" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+                <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                  <StackPanel Orientation="Horizontal">
+                    <TextBlock x:Name="SettingsHeading" Text="设置" FontSize="24" FontWeight="SemiBold" Foreground="#F5F7FA"/>
+                    <Border Background="#11223A" BorderBrush="#1E426F" BorderThickness="1" CornerRadius="7" Padding="7,2" Margin="9,5,0,0" VerticalAlignment="Center">
+                      <TextBlock Text="v1.8" FontSize="10.5" FontWeight="SemiBold" Foreground="#7CC8FF"/>
+                    </Border>
+                  </StackPanel>
+                  <TextBlock x:Name="SettingsSubheading" Text="界面语言、软件更新与支持作者" FontSize="12" Foreground="#8B96AB" Margin="0,2,0,0"/>
+                </StackPanel>
+              </StackPanel>
+            </Grid>
+
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="7*"/>
+                <ColumnDefinition Width="5*"/>
+              </Grid.ColumnDefinitions>
+
+              <!-- Left column -->
+              <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                <Border Style="{StaticResource Card}" Padding="18,15">
+                  <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                      <Border Width="34" Height="34" CornerRadius="9" Background="#122740">
+                        <TextBlock Text="&#xE774;" FontFamily="Segoe MDL2 Assets" FontSize="15" Foreground="#64B5FF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                      </Border>
+                      <StackPanel Margin="11,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="界面语言" FontSize="15" FontWeight="SemiBold" Foreground="#F0F4F9"/>
+                        <TextBlock Text="即时切换整个控制台的中文 / English" FontSize="11.5" Foreground="#8792A8" Margin="0,2,0,0"/>
+                      </StackPanel>
+                    </StackPanel>
+                    <Border Background="#0B1018" BorderBrush="#222C3F" BorderThickness="1" CornerRadius="11" Padding="3" Margin="0,12,0,0" HorizontalAlignment="Left">
+                      <StackPanel Orientation="Horizontal">
+                        <RadioButton x:Name="LangZh" GroupName="Lang" Style="{StaticResource LangSeg}" Content="简体中文" IsChecked="True"/>
+                        <RadioButton x:Name="LangEn" GroupName="Lang" Style="{StaticResource LangSeg}" Content="English"/>
+                      </StackPanel>
+                    </Border>
+                    <TextBlock Text="切换后立即生效，并记住你的选择。" FontSize="11" Foreground="#77839A" Margin="0,9,0,0"/>
+                  </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Card}" Padding="18,15" Margin="0,10,0,0">
+                  <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                      <Border Width="34" Height="34" CornerRadius="9" Background="#122740">
+                        <TextBlock Text="&#xE8BD;" FontFamily="Segoe MDL2 Assets" FontSize="14" Foreground="#64B5FF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                      </Border>
+                      <StackPanel Margin="11,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="联系与支持" FontSize="15" FontWeight="SemiBold" Foreground="#F0F4F9"/>
+                        <TextBlock Text="遇到问题或想支持作者？都可以从这里开始" FontSize="11.5" Foreground="#8792A8" Margin="0,2,0,0"/>
+                      </StackPanel>
+                    </StackPanel>
+
+                    <Grid Margin="0,12,0,0">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="9"/>
+                        <ColumnDefinition Width="*"/>
+                      </Grid.ColumnDefinitions>
+                      <Button x:Name="BtnIssue" Grid.Column="0" Style="{StaticResource TileBtn}">
+                        <Grid>
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="38"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                          </Grid.ColumnDefinitions>
+                          <Border Width="32" Height="32" CornerRadius="9" Background="#14314E" VerticalAlignment="Center">
+                            <TextBlock Text="&#xE8BD;" FontFamily="Segoe MDL2 Assets" FontSize="13.5" Foreground="#6CBCFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                          </Border>
+                          <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,4,0">
+                            <TextBlock Text="在 GitHub 提 Issue" FontSize="12.5" FontWeight="SemiBold" Foreground="#EAF1FC"/>
+                            <TextBlock Text="报告 Bug 或提出功能建议" FontSize="10.5" Foreground="#8190A8" Margin="0,2,0,0"/>
+                          </StackPanel>
+                          <TextBlock Grid.Column="2" Text="↗" FontSize="13" Foreground="#64B5FF" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                        </Grid>
+                      </Button>
+                      <Button x:Name="BtnDonate" Grid.Column="2" Style="{StaticResource TileBtn}" Background="#0F1B17" BorderBrush="#1E3A2C">
+                        <Grid>
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="38"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                          </Grid.ColumnDefinitions>
+                          <Border Width="32" Height="32" CornerRadius="9" Background="#163525" VerticalAlignment="Center">
+                            <TextBlock Text="&#xEB51;" FontFamily="Segoe MDL2 Assets" FontSize="13.5" Foreground="#4CD97B" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                          </Border>
+                          <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,4,0">
+                            <TextBlock Text="微信打赏" FontSize="12.5" FontWeight="SemiBold" Foreground="#EAF1FC"/>
+                            <TextBlock Text="请作者喝杯咖啡" FontSize="10.5" Foreground="#80988B" Margin="0,2,0,0"/>
+                          </StackPanel>
+                          <TextBlock Grid.Column="2" x:Name="DonateChevron" Text="+" FontSize="15" FontWeight="SemiBold" Foreground="#4CD97B" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                        </Grid>
+                      </Button>
+                    </Grid>
+
+                    <Border x:Name="DonatePanel" Visibility="Collapsed" Background="#0F1B17" BorderBrush="#1E3A2C" BorderThickness="1" CornerRadius="13" Margin="0,10,0,0" Padding="16,14" ClipToBounds="True" RenderTransformOrigin="0.5,0">
+                      <Grid>
+                        <Canvas x:Name="HeartCanvas" IsHitTestVisible="False" Panel.ZIndex="8"/>
+                        <Grid>
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                          </Grid.ColumnDefinitions>
+                          <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                            <StackPanel Orientation="Horizontal">
+                              <TextBlock Text="&#xEB51;" FontFamily="Segoe MDL2 Assets" FontSize="12" Foreground="#4CD97B" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                              <TextBlock Text="微信扫码支持作者" FontSize="13" FontWeight="SemiBold" Foreground="#EDF3F1"/>
+                            </StackPanel>
+                            <TextBlock Text="如果这个软件能帮助到你，可以考虑给作者一些支持，感激不尽" FontSize="13" Foreground="#EDF3F1" TextWrapping="Wrap" LineHeight="21" Margin="0,8,0,0"/>
+                            <TextBlock Text="打开微信 → 扫一扫 → 输入任意金额" FontSize="11" Foreground="#7C8F86" Margin="0,8,0,0"/>
+                          </StackPanel>
+                          <Border Grid.Column="1" Width="136" Height="144" Background="#F4FBF6" BorderBrush="#44C36A" BorderThickness="3" CornerRadius="10" Padding="7">
+                            <Image x:Name="TipQrImage" Stretch="Uniform"/>
+                          </Border>
+                        </Grid>
+                      </Grid>
+                    </Border>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+
+              <!-- Right column -->
+              <StackPanel Grid.Column="1" Margin="10,0,0,0">
+                <Border Style="{StaticResource Card}" Padding="18,15">
+                  <StackPanel>
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                      </Grid.ColumnDefinitions>
+                      <StackPanel Orientation="Horizontal">
+                        <Border Width="34" Height="34" CornerRadius="9" Background="#122740">
+                          <TextBlock Text="&#xE895;" FontFamily="Segoe MDL2 Assets" FontSize="14" Foreground="#64B5FF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <StackPanel Margin="11,0,8,0" VerticalAlignment="Center">
+                          <TextBlock Text="软件更新" FontSize="15" FontWeight="SemiBold" Foreground="#F0F4F9"/>
+                          <TextBlock Text="通过 GitHub Releases 检查并直接下载安装更新" FontSize="11" Foreground="#8792A8" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                      </StackPanel>
+                      <Border Grid.Column="1" Background="#11223A" BorderBrush="#1E426F" BorderThickness="1" CornerRadius="7" Padding="8,3" VerticalAlignment="Top">
+                        <TextBlock x:Name="UpdateBadge" Text="v1.8" FontSize="10.5" FontWeight="SemiBold" Foreground="#7CC8FF"/>
+                      </Border>
+                    </Grid>
+
+                    <Border x:Name="UpdateStatusBar" Background="#0D1828" BorderBrush="#1E3A5C" BorderThickness="1" CornerRadius="10" Padding="12,9" Margin="0,12,0,0">
+                      <StackPanel Orientation="Horizontal">
+                        <TextBlock x:Name="UpdateStatusGlyph" Text="&#xE895;" FontFamily="Segoe MDL2 Assets" FontSize="12.5" Foreground="#64C8FF" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="UpdateStatus" Text="打开设置后会自动检查更新" FontSize="12" Foreground="#BFD7F5" TextWrapping="Wrap" Margin="9,0,0,0" MaxWidth="330"/>
+                      </StackPanel>
+                    </Border>
+
+                    <Border x:Name="UpdateProgressTrack" Height="6" Background="#1B2536" CornerRadius="3" Margin="0,9,0,0" Visibility="Collapsed">
+                      <Border x:Name="UpdateProgressFill" Width="0" HorizontalAlignment="Left" CornerRadius="3" Background="{StaticResource AccentGradient}"/>
+                    </Border>
+
+                    <WrapPanel Margin="0,11,0,-6">
+                      <Button x:Name="BtnUpdateCheck" Style="{StaticResource GhostBtn}" Content="检查更新" Padding="11,7" FontSize="11.5" Margin="0,0,6,6"/>
+                      <Button x:Name="BtnUpdateInstall" Style="{StaticResource PrimaryBtn}" Content="下载并安装" Padding="12,7" FontSize="11.5" Margin="0,0,6,6" Visibility="Collapsed"/>
+                      <Button x:Name="BtnUpdateOpen" Style="{StaticResource GhostBtn}" Content="打开文件夹" Padding="11,7" FontSize="11.5" Margin="0,0,6,6" Visibility="Collapsed"/>
+                      <Button x:Name="BtnUpdateNotes" Style="{StaticResource GhostBtn}" Content="发布说明" Padding="11,7" FontSize="11.5" Margin="0,0,6,6" Visibility="Collapsed"/>
+                    </WrapPanel>
+
+                    <TextBlock x:Name="UpdateDetail" Text="" FontSize="11" Foreground="#7A869C" TextWrapping="Wrap" LineHeight="17" Margin="0,9,0,0" Visibility="Collapsed"/>
+                  </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Card}" Padding="18,14" Margin="0,10,0,0">
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="Auto"/>
+                      <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Border Grid.Column="0" Width="38" Height="38" CornerRadius="10" VerticalAlignment="Top" Margin="0,2,0,0">
+                      <Border.Background>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                          <GradientStop Color="#0A84FF" Offset="0"/>
+                          <GradientStop Color="#5E5CE6" Offset="1"/>
+                        </LinearGradientBrush>
+                      </Border.Background>
+                      <TextBlock Text="&#xE7F8;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <StackPanel Grid.Column="1" Margin="11,0,0,0" VerticalAlignment="Center">
+                      <TextBlock Text="DuoCast v1.8" FontSize="13.5" FontWeight="SemiBold" Foreground="#F0F4F9"/>
+                      <TextBlock Text="把闲置笔记本变成真正的无线副屏 · Apache-2.0 开源" FontSize="11" Foreground="#8792A8" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                      <Grid Margin="0,8,0,0">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="*"/>
+                          <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="© 2026 mixsad · WPF / C++ · HDR10" FontSize="10.5" Foreground="#6F7C93" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,6,0"/>
+                        <Button Grid.Column="1" x:Name="BtnAboutRepo" Style="{StaticResource GhostBtn}" Padding="10,6" VerticalAlignment="Center">
+                          <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE71B;" FontFamily="Segoe MDL2 Assets" FontSize="11" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                            <TextBlock Text="GitHub 仓库" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                          </StackPanel>
+                        </Button>
+                      </Grid>
+                    </StackPanel>
+                  </Grid>
+                </Border>
+              </StackPanel>
+            </Grid>
+          </StackPanel>
+        </ScrollViewer>
       </Grid>
 
       <!-- Footer -->

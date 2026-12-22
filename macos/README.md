@@ -33,9 +33,10 @@ and Accessibility permissions survive rebuilds. Without it, the script falls bac
 |---|---|
 | `duocast_sender.m` | Virtual display + capture + hardware encode + UDP transport |
 | `duocast-receiver.mm` | Receive Windows desktop, VideoToolbox decode, display layer |
-| `gui/DuoCastApp.swift` | SwiftUI console (discovery, pairing, settings, logs, GitHub footer) |
+| `gui/DuoCastApp.swift` | SwiftUI console (discovery, pairing, v1.8 Settings with 中文/English switching, in-app GitHub Releases updater, GitHub issue link, WeChat tip panel, logs, GitHub footer) |
 | `gui/build_app.sh` | Compiles the console, assembles the app bundle, signs it |
 | `gui/github_mark.png` | GitHub mark used in the in-app footer link |
+| `gui/wechat_qr.jpg` | WeChat tip QR image bundled into the Settings page |
 
 ## Running from source / 从源码运行
 

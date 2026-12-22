@@ -16,6 +16,43 @@ import AppKit
 import CoreGraphics
 import ApplicationServices
 import Darwin
+import Foundation
+
+// MARK: - App language & version
+
+let duocastVersion = "1.8"
+let duocastRepoURL = URL(string: "https://github.com/mixsad/DuoCast")!
+let duocastIssuesURL = URL(string: "https://github.com/mixsad/DuoCast/issues/new")!
+let duocastLatestReleaseAPI = URL(string: "https://api.github.com/repos/mixsad/DuoCast/releases/latest")!
+
+enum AppLanguage: String, CaseIterable {
+    case zh
+    case en
+
+    var nativeName: String { self == .zh ? "简体中文" : "English" }
+    var shortBadge: String { self == .zh ? "中" : "EN" }
+}
+
+final class LanguageStore: ObservableObject {
+    static let shared = LanguageStore()
+
+    @Published var language: AppLanguage {
+        didSet { UserDefaults.standard.set(language.rawValue, forKey: "duocast.language") }
+    }
+
+    private init() {
+        let saved = UserDefaults.standard.string(forKey: "duocast.language") ?? "zh"
+        language = AppLanguage(rawValue: saved) ?? .zh
+    }
+
+    func t(_ zh: String, _ en: String) -> String {
+        language == .en ? en : zh
+    }
+}
+
+func L(_ zh: String, _ en: String) -> String {
+    LanguageStore.shared.language == .en ? en : zh
+}
 
 // MARK: - Models
 
@@ -76,6 +113,16 @@ struct DiscoveredDevice: Identifiable, Hashable {
         parts.append(ip)
         if monitors > 1 { parts.append("共 \(monitors) 块屏") }
         if !hwDec { parts.append("硬件解码不可用（自动软解）") }
+        return parts.joined(separator: " · ")
+    }
+
+    func localizedDetailLine(_ language: AppLanguage) -> String {
+        if language == .zh { return detailLine }
+        var parts: [String] = [width > 0 && height > 0 ? "\(width)×\(height)@\(refresh)Hz" : "Unknown display"]
+        if !gpu.isEmpty { parts.append(gpu) }
+        parts.append(ip)
+        if monitors > 1 { parts.append("\(monitors) displays") }
+        if !hwDec { parts.append("No hardware decode (software fallback)") }
         return parts.joined(separator: " · ")
     }
 }
@@ -536,6 +583,17 @@ final class SenderController: ObservableObject {
             return "按上次配对设备屏幕 \(lastDevW)×\(lastDevH)@\(lastDevRefresh)Hz 自动适配：推流 \(outRes.label) @ \(fpsValue)Hz · \(Int(bitrate)) Mbps · 画布 \(canvasRes.label)"
         }
         return "等待发现接收端…发现后自动匹配画布 / 分辨率 / 帧率 / 码率（当前沿用现有参数）"
+    }
+
+    var autoAdaptSummaryEN: String {
+        if let d = pairedDeviceOnline {
+            let dec = d.hwDec ? "" : " (no receiver hardware decode — bitrate reduced)"
+            return "Auto-matched to \(d.name): \(d.width > 0 ? "\(d.width)×\(d.height)@\(d.refresh)Hz" : "display") → stream \(outRes.label) @ \(fpsValue)Hz · \(Int(bitrate)) Mbps · canvas \(canvasRes.label)\(dec)"
+        }
+        if lastDevW > 0 && lastDevH > 0 {
+            return "Auto-matched to last paired display \(lastDevW)×\(lastDevH)@\(lastDevRefresh)Hz: stream \(outRes.label) @ \(fpsValue)Hz · \(Int(bitrate)) Mbps · canvas \(canvasRes.label)"
+        }
+        return "Waiting for a receiver… canvas, resolution, frame rate and bitrate will be matched automatically (current values are kept for now)"
     }
 
     /// 按接收端真实屏幕能力计算最佳推流参数（纯函数，方便单测/复用）
@@ -1149,15 +1207,64 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct ContentView: View {
     @EnvironmentObject var c: SenderController
     @ObservedObject private var r = ReceiverController.shared
+    @StateObject private var lang = LanguageStore.shared
     @State private var didAutoStart = false
     @State private var permScreen = CGPreflightScreenCaptureAccess()
     @State private var permAx = CGPreflightPostEventAccess()
     @State private var showManualConnect = false
+    @State private var showSettings = false
 
     private let labelWidth: CGFloat = 112
-    private let githubURL = URL(string: "https://github.com/mixsad/DuoCast")!
+    private let githubURL = duocastRepoURL
 
     var body: some View {
+        ZStack {
+            mainConsole
+                .opacity(showSettings ? 0 : 1)
+                .scaleEffect(showSettings ? 0.985 : 1)
+                .allowsHitTesting(!showSettings)
+
+            if showSettings {
+                SettingsView(onClose: {
+                    withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) { showSettings = false }
+                })
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .transition(.asymmetric(
+                    insertion: .move(edge: .trailing).combined(with: .opacity),
+                    removal: .move(edge: .trailing).combined(with: .opacity)
+                ))
+            }
+        }
+        .background(
+            ZStack {
+                Color(nsColor: .windowBackgroundColor)
+                LinearGradient(
+                    colors: [Color.accentColor.opacity(0.065), Color.clear],
+                    startPoint: .top,
+                    endPoint: .center
+                )
+            }
+            .ignoresSafeArea()
+        )
+        .frame(minWidth: 720, idealWidth: 760, minHeight: 560, idealHeight: 780)
+        .animation(.spring(response: 0.44, dampingFraction: 0.86), value: showSettings)
+        .onAppear {
+            if !didAutoStart {
+                didAutoStart = true
+                refreshPermissions()
+                // 首次打开若屏幕录制未授权，主动向系统发起一次授权请求：
+                // 系统会弹出「DuoCast 想要录制此电脑的屏幕」，同时把 DuoCast 注册进
+                // 「系统设置 → 录屏与系统录音」列表（tccutil reset 之后列表里没有本 App，只能靠这里触发）。
+                if !permScreen { _ = CGRequestScreenCaptureAccess() }
+                if CommandLine.arguments.contains("--autostart") { c.autoStartAfterDiscovery() }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            refreshPermissions()
+        }
+    }
+
+    private var mainConsole: some View {
         VStack(spacing: 0) {
             topArea
             Divider().overlay(Color.primary.opacity(0.06))
@@ -1182,32 +1289,42 @@ struct ContentView: View {
             .scrollIndicators(.visible)
             footerBar
         }
-        .background(
-            ZStack {
-                Color(nsColor: .windowBackgroundColor)
-                LinearGradient(
-                    colors: [Color.accentColor.opacity(0.065), Color.clear],
-                    startPoint: .top,
-                    endPoint: .center
-                )
-            }
-            .ignoresSafeArea()
-        )
-        .frame(minWidth: 720, idealWidth: 760, minHeight: 560, idealHeight: 780)
-        .onAppear {
-            if !didAutoStart {
-                didAutoStart = true
-                refreshPermissions()
-                // 首次打开若屏幕录制未授权，主动向系统发起一次授权请求：
-                // 系统会弹出「DuoCast 想要录制此电脑的屏幕」，同时把 DuoCast 注册进
-                // 「系统设置 → 录屏与系统录音」列表（tccutil reset 之后列表里没有本 App，只能靠这里触发）。
-                if !permScreen { _ = CGRequestScreenCaptureAccess() }
-                if CommandLine.arguments.contains("--autostart") { c.autoStartAfterDiscovery() }
-            }
+    }
+
+    private func localizedStatus(_ raw: String, receiver: Bool = false) -> String {
+        guard lang.language == .en else { return raw }
+        if raw == "未启动" { return receiver ? "Receiver is idle" : "Not started" }
+        if raw == "已停止" { return "Stopped" }
+        if raw.hasPrefix("已停止（退出码 ") && raw.hasSuffix("）") {
+            let code = raw.replacingOccurrences(of: "已停止（退出码 ", with: "").replacingOccurrences(of: "）", with: "")
+            return "Stopped (exit code \(code))"
         }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            refreshPermissions()
+        if raw.hasPrefix("启动失败：") { return "Launch failed: " + String(raw.dropFirst(5)) }
+        if raw.hasPrefix("失败：") { return "Failed: " + String(raw.dropFirst(3)) }
+        if raw.hasPrefix("提示：") { return "Notice: " + String(raw.dropFirst(3)) }
+        if raw.hasPrefix("已选择 ") {
+            return raw.replacingOccurrences(of: "已选择 ", with: "Selected ")
+                .replacingOccurrences(of: "（", with: " (")
+                .replacingOccurrences(of: "），点「启动发送」开始", with: ") — click Start Sending")
         }
+        let table: [String: String] = [
+            "未发现局域网内的 DuoCast 接收端": "No DuoCast receiver found on the local network",
+            "正在创建虚拟屏并连接…": "Creating virtual display and connecting…",
+            "正在连接…": "Connecting…",
+            "正在停止…": "Stopping…",
+            "正在关闭虚拟屏…": "Closing virtual display…",
+            "虚拟屏已关闭（性能占用已释放）": "Virtual display closed (resources released)",
+            "虚拟屏已关闭（发送端已退出，性能占用已释放）": "Virtual display closed (sender exited, resources released)",
+            "已连接，等待采集启动…": "Connected — waiting for capture to start…",
+            "推流中": "Streaming",
+            "运行中（未授权辅助功能：键鼠转发已禁用）": "Running (Accessibility not granted: input forwarding disabled)",
+            "正在启动接收端…": "Starting receiver…",
+            "正在停止接收…": "Stopping receiver…",
+            "等待 Windows 连接…": "Waiting for Windows…",
+            "Windows 已连接，等待画面…": "Windows connected — waiting for video…",
+            "接收中": "Receiving"
+        ]
+        return table[raw] ?? raw
     }
 
     private func refreshPermissions() {
@@ -1351,44 +1468,69 @@ struct ContentView: View {
                 HStack(spacing: 7) {
                     Text("DuoCast")
                         .font(.system(size: 23, weight: .bold))
-                    Text("控制台")
+                    Text(lang.t("控制台", "Console"))
                         .font(.system(size: 10.5, weight: .semibold))
                         .foregroundStyle(Color.accentColor)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2)
                         .background(Capsule().fill(Color.accentColor.opacity(0.13)))
-                    Text("v1.7")
+                    Text("v\(duocastVersion)")
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
                         .background(Capsule().fill(Color.primary.opacity(0.06)))
                 }
-                Text(c.mode == .send ? "Mac → Windows · 无线扩展屏，120Hz 低延迟" : "Windows → Mac · 无线投屏接收端")
+                Text(c.mode == .send
+                     ? lang.t("Mac → Windows · 无线扩展屏，120Hz 低延迟", "Mac → Windows · wireless extended display, 120 Hz, low latency")
+                     : lang.t("Windows → Mac · 无线投屏接收端", "Windows → Mac · wireless display receiver"))
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
             }
-            Spacer(minLength: 12)
+            Spacer(minLength: 8)
             Menu {
-                Button("屏幕录制权限…") { openPrivacy("Privacy_ScreenCapture") }
-                Button("辅助功能权限…") { openPrivacy("Privacy_Accessibility") }
+                Button(lang.t("屏幕录制权限…", "Screen Recording permissions…")) { openPrivacy("Privacy_ScreenCapture") }
+                Button(lang.t("辅助功能权限…", "Accessibility permissions…")) { openPrivacy("Privacy_Accessibility") }
                 Divider()
-                Button("重新检测权限") { refreshPermissions() }
-                Button("重新打开 App") { relaunchSelf() }
+                Button(lang.t("重新检测权限", "Recheck permissions")) { refreshPermissions() }
+                Button(lang.t("重新打开 App", "Relaunch App")) { relaunchSelf() }
             } label: {
-                Label("权限与设置", systemImage: "gearshape")
+                Label(lang.t("权限", "Permissions"), systemImage: "checkmark.shield")
                     .font(.system(size: 12, weight: .medium))
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
-            .help("打开系统权限设置、重新检测权限或重新打开 App")
+            .help(lang.t("打开系统权限设置、重新检测权限或重新打开 App",
+                         "Open system privacy settings, recheck permissions, or relaunch the app"))
+
+            Button {
+                withAnimation(.spring(response: 0.42, dampingFraction: 0.84)) { showSettings = true }
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "gearshape.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text(lang.t("设置", "Settings"))
+                        .font(.system(size: 12, weight: .semibold))
+                }
+                .foregroundStyle(Color.primary.opacity(0.88))
+                .padding(.horizontal, 11)
+                .padding(.vertical, 7)
+                .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.primary.opacity(0.06)))
+                .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Color.primary.opacity(0.10), lineWidth: 1))
+            }
+            .buttonStyle(MotionButtonStyle())
+            .help(lang.t("打开设置：界面语言、软件更新与支持作者", "Open Settings: language, updates and support"))
         }
     }
 
     private var modePicker: some View {
         HStack(spacing: 4) {
-            modeTab(.send, icon: "rectangle.on.rectangle.angled", title: "投屏到 Windows", subtitle: "把 Mac 变成扩展副屏")
-            modeTab(.receive, icon: "arrow.down.left.and.arrow.up.right", title: "接收 Windows 画面", subtitle: "把 Windows 投到这台 Mac")
+            modeTab(.send, icon: "rectangle.on.rectangle.angled",
+                    title: lang.t("投屏到 Windows", "Cast to Windows"),
+                    subtitle: lang.t("把 Mac 变成扩展副屏", "Use a Windows laptop as a second screen"))
+            modeTab(.receive, icon: "arrow.down.left.and.arrow.up.right",
+                    title: lang.t("接收 Windows 画面", "Receive from Windows"),
+                    subtitle: lang.t("把 Windows 投到这台 Mac", "Show a Windows PC on this Mac"))
         }
         .padding(4)
         .background(
@@ -1401,7 +1543,8 @@ struct ContentView: View {
         )
         .disabled(c.running || r.running)
         .opacity((c.running || r.running) ? 0.6 : 1)
-        .help("双向投屏：Mac → Windows 副屏，或接收 Windows → Mac 画面（切换前请先停止当前任务）")
+        .help(lang.t("双向投屏：Mac → Windows 副屏，或接收 Windows → Mac 画面（切换前请先停止当前任务）",
+                     "Bidirectional casting: Mac → Windows second screen, or receive Windows → Mac (stop the current session before switching)"))
     }
 
     private func modeTab(_ mode: AppMode, icon: String, title: String, subtitle: String) -> some View {
@@ -1443,7 +1586,7 @@ struct ContentView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
-        .accessibilityValue(selected ? "已选择" : "未选择")
+        .accessibilityValue(selected ? lang.t("已选择", "Selected") : lang.t("未选择", "Not selected"))
     }
 
     @ViewBuilder private var consoleCard: some View {
@@ -1489,21 +1632,22 @@ struct ContentView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 8) {
                         statusDot
-                        Text(r.running ? r.statusText : "接收未启动")
+                        Text(r.running ? localizedStatus(r.statusText, receiver: true) : lang.t("接收未启动", "Receiver is idle"))
                             .font(.system(size: 17, weight: .semibold))
                             .lineLimit(1)
                             .truncationMode(.tail)
                     }
                     if r.running {
                         HStack(spacing: 0) {
-                            metricBlock(title: "解码", value: "\(r.decFps)", unit: "fps")
+                            metricBlock(title: lang.t("解码", "Decode"), value: "\(r.decFps)", unit: "fps")
                             metricDivider
-                            metricBlock(title: "接收", value: r.mbps, unit: "Mbps")
+                            metricBlock(title: lang.t("接收", "Receive"), value: r.mbps, unit: "Mbps")
                             metricDivider
-                            metricBlock(title: "丢帧", value: "\(r.drops)", unit: "帧")
+                            metricBlock(title: lang.t("丢帧", "Drops"), value: "\(r.drops)", unit: lang.t("帧", "frames"))
                         }
                     } else {
-                        Text("启动后在后台等待 Windows 投屏；连接后弹出显示窗口（默认窗口化，Esc 退出）")
+                        Text(lang.t("启动后在后台等待 Windows 投屏；连接后弹出显示窗口（默认窗口化，Esc 退出）",
+                                    "Waits in the background for a Windows sender; when connected it opens a display window (windowed by default, Esc to exit)"))
                             .font(.system(size: 11.5))
                             .foregroundStyle(.secondary)
                             .lineLimit(2)
@@ -1512,23 +1656,26 @@ struct ContentView: View {
                 }
                 Spacer(minLength: 8)
                 VStack(alignment: .trailing, spacing: 9) {
-                    Toggle("HDR10 显示", isOn: $r.hdr)
+                    Toggle(lang.t("HDR10 显示", "HDR10 Display"), isOn: $r.hdr)
                         .toggleStyle(.checkbox)
                         .controlSize(.small)
                         .disabled(r.running)
-                        .help("接收 HDR10（HEVC Main10 · 10-bit BT.2020/PQ）并按 EDR 高动态范围上屏；发送端为 SDR 时自动按 SDR 显示。关闭时 HDR 流会自动色调映射为 SDR。")
-                    Picker("显示方式", selection: $r.fullscreen) {
-                        Text("窗口").tag(false)
-                        Text("全屏").tag(true)
+                        .help(lang.t("接收 HDR10（HEVC Main10 · 10-bit BT.2020/PQ）并按 EDR 高动态范围上屏；发送端为 SDR 时自动按 SDR 显示。关闭时 HDR 流会自动色调映射为 SDR。",
+                                     "Receive HDR10 (HEVC Main10 · 10-bit BT.2020/PQ) and present it with EDR; SDR sources are shown as SDR automatically. When off, HDR streams are tone-mapped to SDR."))
+                    Picker(lang.t("显示方式", "Display Mode"), selection: $r.fullscreen) {
+                        Text(lang.t("窗口", "Window")).tag(false)
+                        Text(lang.t("全屏", "Full Screen")).tag(true)
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
                     .frame(width: 122)
                     .disabled(r.running)
-                    .help("显示方式：窗口（默认，不遮挡其他应用）或全屏；停止接收后可切换")
+                    .help(lang.t("显示方式：窗口（默认，不遮挡其他应用）或全屏；停止接收后可切换",
+                                 "Display mode: Window (default, does not cover other apps) or Full Screen; switch after stopping the receiver"))
 
                     Button(action: { r.running ? r.stop() : r.start() }) {
-                        Label(r.running ? "停止接收" : "启动接收", systemImage: r.running ? "stop.fill" : "play.fill")
+                        Label(r.running ? lang.t("停止接收", "Stop Receiving") : lang.t("启动接收", "Start Receiving"),
+                              systemImage: r.running ? "stop.fill" : "play.fill")
                             .frame(minWidth: 88)
                     }
                     .buttonStyle(.borderedProminent)
@@ -1546,21 +1693,22 @@ struct ContentView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 8) {
                         statusDot
-                        Text(c.statusText)
+                        Text(localizedStatus(c.statusText))
                             .font(.system(size: 17, weight: .semibold))
                             .lineLimit(1)
                             .truncationMode(.tail)
                     }
                     if c.running {
                         HStack(spacing: 0) {
-                            metricBlock(title: "采集", value: "\(c.capFps)", unit: "fps")
+                            metricBlock(title: lang.t("采集", "Capture"), value: "\(c.capFps)", unit: "fps")
                             metricDivider
-                            metricBlock(title: "编码", value: "\(c.encFps)", unit: "fps")
+                            metricBlock(title: lang.t("编码", "Encode"), value: "\(c.encFps)", unit: "fps")
                             metricDivider
-                            metricBlock(title: "发送", value: c.mbps, unit: "Mbps")
+                            metricBlock(title: lang.t("发送", "Send"), value: c.mbps, unit: "Mbps")
                         }
                     } else {
-                        Text("请先在 Windows 打开 DuoCast，并切到「接收 Mac 画面」")
+                        Text(lang.t("请先在 Windows 打开 DuoCast，并切到「接收 Mac 画面」",
+                                    "On Windows, open DuoCast and switch to “Receive Mac” first"))
                             .font(.system(size: 11.5))
                             .foregroundStyle(.secondary)
                             .lineLimit(2)
@@ -1570,7 +1718,8 @@ struct ContentView: View {
                 Spacer(minLength: 8)
                 HStack(spacing: 8) {
                     Button(action: { c.running ? c.stop() : c.start() }) {
-                        Label(c.running ? "停止发送" : "启动发送", systemImage: c.running ? "stop.fill" : "play.fill")
+                        Label(c.running ? lang.t("停止发送", "Stop Sending") : lang.t("启动发送", "Start Sending"),
+                              systemImage: c.running ? "stop.fill" : "play.fill")
                             .frame(minWidth: 88)
                     }
                     .buttonStyle(.borderedProminent)
@@ -1580,13 +1729,14 @@ struct ContentView: View {
 
                     // 一键关闭虚拟屏：结束发送端 → 虚拟显示器（CGVirtualDisplay）随之销毁 → 采集 / 编码 / 虚拟屏渲染全部停下
                     Button(action: { c.closeVirtualDisplay() }) {
-                        Label("一键关闭虚拟屏", systemImage: "display.slash")
+                        Label(lang.t("一键关闭虚拟屏", "Close Virtual Display"), systemImage: "display.slash")
                             .frame(minWidth: 104)
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.large)
                     .disabled(!(c.virtualActive || (c.running && c.useVirtual)))
-                    .help("立即结束发送端并移除 DuoCast Virtual Display：停止采集 / 编码 / 虚拟屏渲染，Mac 性能占用清零；App 窗口保留，可随时再启动")
+                    .help(lang.t("立即结束发送端并移除 DuoCast Virtual Display：停止采集 / 编码 / 虚拟屏渲染，Mac 性能占用清零；App 窗口保留，可随时再启动",
+                                 "End the sender and remove the DuoCast Virtual Display immediately: capture, encoding and virtual-display rendering stop and resource usage drops to zero. The app stays open so you can start again anytime."))
                 }
             }
         }
@@ -1607,16 +1757,18 @@ struct ContentView: View {
                             .foregroundStyle(.orange)
                     }
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("屏幕录制权限未生效").font(.system(size: 13, weight: .semibold))
-                        Text("点「重置授权并重新请求」，在系统弹窗里选择「打开系统设置」，开启「录屏与系统录音」中的 DuoCast 开关，再回到这里点「重新打开 App」。如果开关已经打开却仍提示未授权，通常是旧版签名留下的失效记录——本版已使用固定证书签名，重新授权一次后不再失效。")
+                        Text(lang.t("屏幕录制权限未生效", "Screen Recording permission is not active"))
+                            .font(.system(size: 13, weight: .semibold))
+                        Text(lang.t("点「重置授权并重新请求」，在系统弹窗里选择「打开系统设置」，开启「录屏与系统录音」中的 DuoCast 开关，再回到这里点「重新打开 App」。如果开关已经打开却仍提示未授权，通常是旧版签名留下的失效记录——本版已使用固定证书签名，重新授权一次后不再失效。",
+                                    "Click “Reset & Request Again”, choose “Open System Settings” in the system prompt, enable DuoCast under Screen & System Audio Recording, then come back and click “Relaunch App”. If the switch is already on but access is still denied, it is usually a stale record from an older ad-hoc signature — this build uses a fixed signing certificate, so it will stay valid after granting access once."))
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                         HStack(spacing: 8) {
-                            Button("重置授权并重新请求") { resetAndRequestScreenPermission() }
-                            Button("打开设置") { openPrivacy("Privacy_ScreenCapture") }
-                            Button("重新检测") { refreshPermissions() }
-                            Button("重新打开 App") { relaunchSelf() }
+                            Button(lang.t("重置授权并重新请求", "Reset & Request Again")) { resetAndRequestScreenPermission() }
+                            Button(lang.t("打开设置", "Open Settings")) { openPrivacy("Privacy_ScreenCapture") }
+                            Button(lang.t("重新检测", "Recheck")) { refreshPermissions() }
+                            Button(lang.t("重新打开 App", "Relaunch App")) { relaunchSelf() }
                         }
                         .controlSize(.small)
                     }
@@ -1636,14 +1788,16 @@ struct ContentView: View {
                             .foregroundStyle(.orange)
                     }
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("「辅助功能」未授权：键鼠转发不可用（不影响画面）").font(.system(size: 13, weight: .semibold))
-                        Text("点「请求辅助功能权限」，在系统提示里打开「辅助功能」设置并打开 DuoCast 开关。若列表里已有旧的 DuoCast 记录，先点「−」删除。")
+                        Text(lang.t("「辅助功能」未授权：键鼠转发不可用（不影响画面）", "Accessibility is not granted: input forwarding is unavailable (video is unaffected)"))
+                            .font(.system(size: 13, weight: .semibold))
+                        Text(lang.t("点「请求辅助功能权限」，在系统提示里打开「辅助功能」设置并打开 DuoCast 开关。若列表里已有旧的 DuoCast 记录，先点「−」删除。",
+                                    "Click “Request Accessibility Permission”, open Accessibility settings from the system prompt and enable DuoCast. If an older DuoCast entry already exists in the list, remove it with “−” first."))
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                         HStack(spacing: 8) {
-                            Button("请求辅助功能权限") { requestAxPermission() }
-                            Button("打开设置") { openPrivacy("Privacy_Accessibility") }
+                            Button(lang.t("请求辅助功能权限", "Request Accessibility Permission")) { requestAxPermission() }
+                            Button(lang.t("打开设置", "Open Settings")) { openPrivacy("Privacy_Accessibility") }
                         }
                         .controlSize(.small)
                     }
@@ -1668,24 +1822,33 @@ struct ContentView: View {
 
     private var deviceSummary: String {
         if c.devices.isEmpty {
-            if !c.pairedDeviceID.isEmpty { return "已配对的「\(c.pairedDeviceName.isEmpty ? c.pairedDeviceID : c.pairedDeviceName)」离线，正在重新搜索…" }
-            return c.mode == .receive ? "正在搜索同一 Wi-Fi 下的 Windows 发送端…" : "正在搜索同一 Wi-Fi 下的 Windows 接收端…"
+            if !c.pairedDeviceID.isEmpty {
+                let name = c.pairedDeviceName.isEmpty ? c.pairedDeviceID : c.pairedDeviceName
+                return lang.t("已配对的「\(name)」离线，正在重新搜索…", "Paired “\(name)” is offline — searching again…")
+            }
+            return c.mode == .receive
+                ? lang.t("正在搜索同一 Wi-Fi 下的 Windows 发送端…", "Searching for a Windows sender on the same Wi-Fi…")
+                : lang.t("正在搜索同一 Wi-Fi 下的 Windows 接收端…", "Searching for a Windows receiver on the same Wi-Fi…")
         }
-        return "发现 \(c.devices.count) 台 Windows 电脑 · 点选即可配对"
+        let n = c.devices.count
+        return lang.t("发现 \(n) 台 Windows 电脑 · 点选即可配对", "\(n) Windows computer\(n == 1 ? "" : "s") found · click to pair")
     }
 
     private var connectionCard: some View {
         cardContainer {
             VStack(alignment: .leading, spacing: 13) {
                 HStack(alignment: .center, spacing: 10) {
-                    sectionHeader(icon: "dot.radiowaves.left.and.right", title: "Windows 设备", subtitle: deviceSummary)
+                    sectionHeader(icon: "dot.radiowaves.left.and.right",
+                                  title: lang.t("Windows 设备", "Windows Devices"),
+                                  subtitle: deviceSummary)
                     Spacer(minLength: 8)
-                    Button("刷新") { c.refreshDiscovery() }
+                    Button(lang.t("刷新", "Refresh")) { c.refreshDiscovery() }
                         .controlSize(.small)
-                    Button("自动配对") { c.autoPair() }
+                    Button(lang.t("自动配对", "Auto-pair")) { c.autoPair() }
                         .controlSize(.small)
                         .disabled(c.running || c.devices.isEmpty)
-                        .help("自动选择：优先上次配对的设备，否则选一台在线且空闲的电脑")
+                        .help(lang.t("自动选择：优先上次配对的设备，否则选一台在线且空闲的电脑",
+                                     "Auto-select: prefer the last paired device, otherwise pick an online idle computer"))
                 }
 
                 if !c.devices.isEmpty {
@@ -1710,12 +1873,12 @@ struct ContentView: View {
                         }
                         VStack(alignment: .leading, spacing: 2) {
                             Text(c.pairedDeviceID.isEmpty
-                                 ? "正在搜索附近的 Windows 电脑…"
-                                 : "「\(c.pairedDeviceName)」当前离线")
+                                 ? lang.t("正在搜索附近的 Windows 电脑…", "Looking for Windows computers nearby…")
+                                 : lang.t("「\(c.pairedDeviceName)」当前离线", "“\(c.pairedDeviceName)” is offline"))
                                 .font(.system(size: 12.5, weight: .medium))
                             Text(c.pairedDeviceID.isEmpty
-                                 ? "请确认 Windows 已打开 DuoCast，且两台电脑连接同一 Wi-Fi"
-                                 : "请确认 Windows 已打开 DuoCast；重新上线后会自动更新地址")
+                                 ? lang.t("请确认 Windows 已打开 DuoCast，且两台电脑连接同一 Wi-Fi", "Make sure DuoCast is open on Windows and both computers are on the same Wi-Fi")
+                                 : lang.t("请确认 Windows 已打开 DuoCast；重新上线后会自动更新地址", "Make sure DuoCast is open on Windows; the address will update automatically when it returns"))
                                 .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
                         }
@@ -1740,14 +1903,14 @@ struct ContentView: View {
                 DisclosureGroup(isExpanded: $showManualConnect) {
                     HStack(alignment: .bottom, spacing: 12) {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("IP 地址").font(.system(size: 11)).foregroundStyle(.secondary)
+                            Text(lang.t("IP 地址", "IP Address")).font(.system(size: 11)).foregroundStyle(.secondary)
                             TextField("192.168.3.41", text: $c.host)
                                 .textFieldStyle(.roundedBorder)
                                 .frame(width: 180)
                                 .disabled(c.running)
                         }
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("端口").font(.system(size: 11)).foregroundStyle(.secondary)
+                            Text(lang.t("端口", "Port")).font(.system(size: 11)).foregroundStyle(.secondary)
                             TextField("47777", text: $c.port)
                                 .textFieldStyle(.roundedBorder)
                                 .frame(width: 90)
@@ -1757,7 +1920,7 @@ struct ContentView: View {
                     }
                     .padding(.top, 8)
                 } label: {
-                    Text("手动连接（IP / 端口）")
+                    Text(lang.t("手动连接（IP / 端口）", "Manual connection (IP / port)"))
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                 }
@@ -1768,19 +1931,22 @@ struct ContentView: View {
 
     private var pairedStatusRow: some View {
         let online = c.pairedDeviceOnline != nil
+        let name = c.pairedDeviceName.isEmpty ? c.pairedDeviceID : c.pairedDeviceName
         return HStack(spacing: 8) {
             Image(systemName: online ? "link.circle.fill" : "link.circle")
                 .foregroundStyle(online ? Color.green : Color.orange)
                 .font(.system(size: 14))
-            Text("已配对：\(c.pairedDeviceName.isEmpty ? c.pairedDeviceID : c.pairedDeviceName)")
+            Text(lang.t("已配对：\(name)", "Paired: \(name)"))
                 .font(.system(size: 12, weight: .medium))
             Text("·").font(.system(size: 11)).foregroundStyle(.tertiary)
-            Text(online ? "上线时自动更新 IP / 端口" : "未发现，使用上次地址 \(c.host):\(c.port)")
+            Text(online
+                 ? lang.t("上线时自动更新 IP / 端口", "IP / port update automatically when online")
+                 : lang.t("未发现，使用上次地址 \(c.host):\(c.port)", "Not found — using last address \(c.host):\(c.port)"))
                 .font(.system(size: 11))
                 .foregroundStyle(online ? Color.secondary : Color.orange)
                 .lineLimit(1)
             Spacer(minLength: 8)
-            Button("解除配对") { c.unpair() }
+            Button(lang.t("解除配对", "Unpair")) { c.unpair() }
                 .controlSize(.small)
                 .disabled(c.running)
         }
@@ -1797,12 +1963,15 @@ struct ContentView: View {
     private var sourceCard: some View {
         cardContainer {
             VStack(alignment: .leading, spacing: 12) {
-                sectionHeader(icon: "rectangle.on.rectangle", title: "屏幕来源", subtitle: "选择要发送到 Windows 的画面")
+                sectionHeader(icon: "rectangle.on.rectangle",
+                              title: lang.t("屏幕来源", "Screen Source"),
+                              subtitle: lang.t("选择要发送到 Windows 的画面", "Choose what to send to Windows"))
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Toggle("创建虚拟显示器（DuoCast Virtual Display）", isOn: $c.useVirtual)
+                    Toggle(lang.t("创建虚拟显示器（DuoCast Virtual Display）", "Create virtual display (DuoCast Virtual Display)"), isOn: $c.useVirtual)
                         .disabled(c.running)
-                    Text("生成一块扩展桌面作为 Mac 的副屏，鼠标和键盘直接操作虚拟屏内容")
+                    Text(lang.t("生成一块扩展桌面作为 Mac 的副屏，鼠标和键盘直接操作虚拟屏内容",
+                                "Create an extended desktop as a Mac second screen; mouse and keyboard operate directly inside it"))
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .padding(.leading, 20)
@@ -1810,31 +1979,35 @@ struct ContentView: View {
 
                 if c.useVirtual {
                     HStack(alignment: .center, spacing: 10) {
-                        rowLabel("虚拟屏分辨率")
+                        rowLabel(lang.t("虚拟屏分辨率", "Virtual resolution"))
                         Picker("", selection: $c.canvasIdx) {
                             ForEach(0..<SenderController.canvasPresets.count, id: \.self) { i in
                                 Text(SenderController.canvasPresets[i].label
-                                     + (c.hidpi ? "  → 逻辑 \(SenderController.canvasPresets[i].w / 2)×\(SenderController.canvasPresets[i].h / 2)" : "")
-                                     + (i == 0 ? "（推荐）" : "")).tag(i)
+                                     + (c.hidpi ? lang.t("  → 逻辑 \(SenderController.canvasPresets[i].w / 2)×\(SenderController.canvasPresets[i].h / 2)", "  → logical \(SenderController.canvasPresets[i].w / 2)×\(SenderController.canvasPresets[i].h / 2)") : "")
+                                     + (i == 0 ? lang.t("（推荐）", " (Best)") : "")).tag(i)
                             }
                         }
                         .labelsHidden()
-                        .frame(width: 300)
+                        .frame(width: 340)
                         .disabled(c.running || c.autoAdapt)
                         .onChange(of: c.canvasIdx) { _, _ in if c.hidpi { c.autoMatchOutToCanvas() } }
-                        Text(c.autoAdapt ? "已按接收端屏幕自动匹配" : "刷新率与下方「刷新率 / 帧率」一致")
+                        Text(c.autoAdapt
+                             ? lang.t("已按接收端屏幕自动匹配", "Auto-matched to the receiver's display")
+                             : lang.t("刷新率与下方「刷新率 / 帧率」一致", "Refresh rate matches “Refresh rate / FPS” below"))
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                         Spacer(minLength: 0)
                     }
 
                     VStack(alignment: .leading, spacing: 3) {
-                        Toggle("HiDPI 2× 渲染", isOn: $c.hidpi)
+                        Toggle(lang.t("HiDPI 2× 渲染", "HiDPI 2× rendering"), isOn: $c.hidpi)
                             .disabled(c.running)
                             .onChange(of: c.hidpi) { _, on in if on { c.autoMatchOutToCanvas() } }
                         Text(c.hidpi
-                             ? "逻辑工作区 \(c.hidpiLogicalLabel) · 按 \(c.canvasRes.label) 像素 2× 渲染，文字与图标更锐利"
-                             : "将物理像素按 2× 渲染（逻辑分辨率减半），例如 2880×1800 → 1440×900，接近 Mac 视网膜屏观感")
+                             ? lang.t("逻辑工作区 \(c.hidpiLogicalLabel) · 按 \(c.canvasRes.label) 像素 2× 渲染，文字与图标更锐利",
+                                      "Logical workspace \(c.hidpiLogicalLabel) · rendered at 2× of \(c.canvasRes.label) pixels for sharper text and icons")
+                             : lang.t("将物理像素按 2× 渲染（逻辑分辨率减半），例如 2880×1800 → 1440×900，接近 Mac 视网膜屏观感",
+                                      "Render physical pixels at 2× (halving the logical resolution), e.g. 2880×1800 → 1440×900 for a Retina-like look"))
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -1842,7 +2015,7 @@ struct ContentView: View {
                     }
                 } else {
                     HStack(alignment: .center, spacing: 10) {
-                        rowLabel("推送已有显示器")
+                        rowLabel(lang.t("推送已有显示器", "Existing display"))
                         Picker("", selection: $c.displayIdx) {
                             ForEach(c.displays.indices, id: \.self) { i in
                                 Text(c.displays[i].label).tag(i)
@@ -1851,12 +2024,13 @@ struct ContentView: View {
                         .labelsHidden()
                         .frame(width: 300)
                         .disabled(c.running)
-                        Button("刷新列表") { c.refreshDisplays() }
+                        Button(lang.t("刷新列表", "Refresh List")) { c.refreshDisplays() }
                             .controlSize(.small)
                             .disabled(c.running)
                         Spacer(minLength: 0)
                     }
-                    Text("不创建虚拟屏，直接把所选屏幕投到 Windows；此模式不转发键鼠，也不会改动 Mac 的显示器布局。")
+                    Text(lang.t("不创建虚拟屏，直接把所选屏幕投到 Windows；此模式不转发键鼠，也不会改动 Mac 的显示器布局。",
+                                "Cast an existing display to Windows without creating a virtual screen. Input forwarding is disabled and the Mac display layout is left untouched."))
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -1865,11 +2039,13 @@ struct ContentView: View {
                 Divider().overlay(Color.primary.opacity(0.06))
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Toggle("HDR10 投屏（HEVC Main10 · 10-bit BT.2020/PQ）", isOn: $c.hdr)
+                    Toggle(lang.t("HDR10 投屏（HEVC Main10 · 10-bit BT.2020/PQ）", "HDR10 casting (HEVC Main10 · 10-bit BT.2020/PQ)"), isOn: $c.hdr)
                         .disabled(c.running || !SenderController.hdrCapable)
                     Text(SenderController.hdrCapable
-                         ? "提升亮部与高饱和色彩的动态范围；接收端也需开启 HDR 才能按 HDR 上屏，否则自动色调映射为 SDR。关闭时使用 SDR H.264（兼容性最好）。"
-                         : "当前设备不支持 HDR10 采集（需 Apple Silicon 与 macOS 15 及以上），将保持 SDR H.264。")
+                         ? lang.t("提升亮部与高饱和色彩的动态范围；接收端也需开启 HDR 才能按 HDR 上屏，否则自动色调映射为 SDR。关闭时使用 SDR H.264（兼容性最好）。",
+                                  "Expands dynamic range for highlights and saturated colors. The receiver must also enable HDR to present it natively; otherwise it is tone-mapped to SDR. When off, SDR H.264 is used for best compatibility.")
+                         : lang.t("当前设备不支持 HDR10 采集（需 Apple Silicon 与 macOS 15 及以上），将保持 SDR H.264。",
+                                  "This Mac does not support HDR10 capture (requires Apple Silicon and macOS 15 or later); SDR H.264 will be used."))
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -1884,13 +2060,16 @@ struct ContentView: View {
     private var streamCard: some View {
         cardContainer {
             VStack(alignment: .leading, spacing: 12) {
-                sectionHeader(icon: "slider.horizontal.3", title: "推流参数", subtitle: "分辨率、帧率与码率")
+                sectionHeader(icon: "slider.horizontal.3",
+                              title: lang.t("推流参数", "Streaming"),
+                              subtitle: lang.t("分辨率、帧率与码率", "Resolution, frame rate and bitrate"))
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Toggle("按接收端屏幕自动适配", isOn: $c.autoAdapt)
+                    Toggle(lang.t("按接收端屏幕自动适配", "Auto-match the receiver's display"), isOn: $c.autoAdapt)
                         .disabled(c.running)
                         .onChange(of: c.autoAdapt) { _, on in if on { c.reapplyAutoAdapt() } }
-                    Text("根据接收端屏幕自动选择画布、推流分辨率、帧率与码率")
+                    Text(lang.t("根据接收端屏幕自动选择画布、推流分辨率、帧率与码率",
+                                "Automatically choose canvas, stream resolution, frame rate and bitrate from the receiver's screen"))
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .padding(.leading, 20)
@@ -1902,7 +2081,7 @@ struct ContentView: View {
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(Color.accentColor)
                             .padding(.top, 1)
-                        Text(c.autoAdaptSummary)
+                        Text(lang.language == .en ? c.autoAdaptSummaryEN : c.autoAdaptSummary)
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -1921,33 +2100,36 @@ struct ContentView: View {
 
                 if c.useVirtual {
                     HStack(alignment: .center, spacing: 10) {
-                        rowLabel("推流分辨率")
+                        rowLabel(lang.t("推流分辨率", "Stream resolution"))
                         if c.autoAdapt {
                             Text(c.outRes.label)
                                 .font(.system(size: 13, weight: .medium))
                                 .monospacedDigit()
-                            Text("按接收端屏幕 \(c.pairedDeviceOnline?.screenLabel ?? "已配对设备") 自动匹配")
+                            Text(lang.t("按接收端屏幕 \(c.pairedDeviceOnline?.screenLabel ?? "已配对设备") 自动匹配",
+                                        "Auto-matched to receiver \(c.pairedDeviceOnline?.screenLabel ?? "paired device")"))
                                 .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
                         } else {
                             Picker("", selection: $c.outIdx) {
                                 ForEach(0..<SenderController.outPresets.count, id: \.self) { i in
-                                    Text(SenderController.outPresets[i].label + (i == 2 ? "（16:10 · 推荐 · 2K 屏 1:1）" : "")).tag(i)
+                                    Text(SenderController.outPresets[i].label + (i == 2 ? lang.t("（16:10 · 推荐 · 2K 屏 1:1）", " (16:10 · Recommended · 1:1 for 2K)") : "")).tag(i)
                                 }
                             }
                             .labelsHidden()
-                            .frame(width: 260)
+                            .frame(width: 280)
                             .disabled(c.running)
                             if c.hidpi && c.canvasRes.w > 2560 && c.outRes.w <= 2560 {
-                                Text("采集端自动等比缩到 \(c.outRes.label) 编码（帧率不降，逻辑 \(c.hidpiLogicalLabel) 不变）")
+                                Text(lang.t("采集端自动等比缩到 \(c.outRes.label) 编码（帧率不降，逻辑 \(c.hidpiLogicalLabel) 不变）",
+                                            "Capture scales proportionally to \(c.outRes.label) for encoding (frame rate unchanged, logical \(c.hidpiLogicalLabel) stays the same)"))
                                     .font(.system(size: 11))
                                     .foregroundStyle(.secondary)
                             } else if c.hidpi && c.outRes.w != c.canvasRes.w {
-                                Text("HiDPI：建议选 \(c.canvasRes.label)（与虚拟屏 1:1 最清晰）")
+                                Text(lang.t("HiDPI：建议选 \(c.canvasRes.label)（与虚拟屏 1:1 最清晰）",
+                                            "HiDPI: \(c.canvasRes.label) is recommended (1:1 with the virtual display for maximum sharpness)"))
                                     .font(.system(size: 11))
                                     .foregroundStyle(.orange)
                             } else {
-                                Text("Windows 端会全屏放大显示")
+                                Text(lang.t("Windows 端会全屏放大显示", "Windows will scale it up to fill the display"))
                                     .font(.system(size: 11))
                                     .foregroundStyle(.secondary)
                             }
@@ -1956,11 +2138,11 @@ struct ContentView: View {
                     }
                 } else {
                     HStack(alignment: .center, spacing: 10) {
-                        rowLabel("推流分辨率")
+                        rowLabel(lang.t("推流分辨率", "Stream resolution"))
                         Text(c.autoResLabel)
                             .font(.system(size: 13, weight: .medium))
                             .monospacedDigit()
-                        Text("按所选屏幕宽高比自动计算（宽 1920）")
+                        Text(lang.t("按所选屏幕宽高比自动计算（宽 1920）", "Calculated from the selected display's aspect ratio (width 1920)"))
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                         Spacer(minLength: 0)
@@ -1968,7 +2150,7 @@ struct ContentView: View {
                 }
 
                 HStack(alignment: .center, spacing: 10) {
-                    rowLabel("刷新率 / 帧率")
+                    rowLabel(lang.t("刷新率 / 帧率", "Refresh / FPS"))
                     Picker("", selection: $c.fpsIdx) {
                         ForEach(0..<SenderController.fpsPresets.count, id: \.self) { i in
                             Text("\(SenderController.fpsPresets[i]) Hz").tag(i)
@@ -1977,14 +2159,16 @@ struct ContentView: View {
                     .labelsHidden()
                     .frame(width: 110)
                     .disabled(c.running || c.autoAdapt)
-                    Text(c.useVirtual ? "虚拟屏刷新率、采集与编码帧率保持一致" : "采集与编码帧率")
+                    Text(c.useVirtual
+                         ? lang.t("虚拟屏刷新率、采集与编码帧率保持一致", "Virtual display refresh, capture and encoding FPS stay in sync")
+                         : lang.t("采集与编码帧率", "Capture and encoding frame rate"))
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                     Spacer(minLength: 0)
                 }
 
                 HStack(alignment: .center, spacing: 10) {
-                    rowLabel("码率")
+                    rowLabel(lang.t("码率", "Bitrate"))
                     Slider(value: $c.bitrate, in: 10...100, step: 5)
                         .frame(width: 240)
                         .disabled(c.running || c.autoAdapt)
@@ -1993,7 +2177,7 @@ struct ContentView: View {
                         .monospacedDigit()
                         .frame(width: 82, alignment: .leading)
                     if c.useVirtual && c.outRes.w >= 2560 {
-                        Text("2560×1600@120 建议 60 Mbps 以上")
+                        Text(lang.t("2560×1600@120 建议 60 Mbps 以上", "60 Mbps or higher is recommended for 2560×1600@120"))
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                     }
@@ -2003,9 +2187,10 @@ struct ContentView: View {
                 Divider().overlay(Color.primary.opacity(0.06))
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Toggle("转发键鼠到 Windows 本机", isOn: $c.forwardInput)
+                    Toggle(lang.t("转发键鼠到 Windows 本机", "Forward keyboard & mouse to Windows"), isOn: $c.forwardInput)
                         .disabled(c.running || !c.useVirtual)
-                    Text("默认关闭：鼠标与键盘直接操作虚拟屏内容。仅当想用 Mac 键鼠控制 Windows 本机、且接收端不全屏遮挡时再开启。")
+                    Text(lang.t("默认关闭：鼠标与键盘直接操作虚拟屏内容。仅当想用 Mac 键鼠控制 Windows 本机、且接收端不全屏遮挡时再开启。",
+                                "Off by default: mouse and keyboard operate inside the virtual display. Enable only when you want to control the Windows desktop with the Mac's input and the receiver is not covering it in full screen."))
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -2020,12 +2205,17 @@ struct ContentView: View {
     private var receiveHelpCard: some View {
         cardContainer {
             VStack(alignment: .leading, spacing: 12) {
-                sectionHeader(icon: "arrow.left.arrow.right", title: "接收 Windows 画面", subtitle: "三步开始接收")
+                sectionHeader(icon: "arrow.left.arrow.right",
+                              title: lang.t("接收 Windows 画面", "Receive from Windows"),
+                              subtitle: lang.t("三步开始接收", "Three steps to start receiving"))
 
                 VStack(alignment: .leading, spacing: 10) {
-                    stepRow("1", "点上方「启动接收」：Mac 在后台等待，不会抢占桌面或创建虚拟屏")
-                    stepRow("2", "在 Windows 打开 DuoCast，顶部切到「投屏到 Mac」→ 选择这台 Mac → 点「开始投屏」")
-                    stepRow("3", "Mac 自动弹出窗口显示 Windows 画面（默认窗口化，可拖动缩放；控制台可切到「全屏」）；按 Esc 退出接收")
+                    stepRow("1", lang.t("点上方「启动接收」：Mac 在后台等待，不会抢占桌面或创建虚拟屏",
+                                        "Click “Start Receiving” above: the Mac waits in the background without taking over the desktop or creating a virtual display"))
+                    stepRow("2", lang.t("在 Windows 打开 DuoCast，顶部切到「投屏到 Mac」→ 选择这台 Mac → 点「开始投屏」",
+                                        "On Windows, open DuoCast, switch to “Cast to Mac” → choose this Mac → click “Start Casting”"))
+                    stepRow("3", lang.t("Mac 自动弹出窗口显示 Windows 画面（默认窗口化，可拖动缩放；控制台可切到「全屏」）；按 Esc 退出接收",
+                                        "A window opens automatically on the Mac with the Windows screen (windowed by default, draggable and resizable; switch to Full Screen in the console). Press Esc to exit."))
                 }
 
                 Divider().overlay(Color.primary.opacity(0.06))
@@ -2035,7 +2225,8 @@ struct ContentView: View {
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.secondary)
                         .padding(.top, 1)
-                    Text("本机 · \(SelfIdentity.hostName) · \(SelfIdentity.model) · \(SelfIdentity.localIPv4()) · ID \(SelfIdentity.deviceId)")
+                    Text(lang.t("本机 · \(SelfIdentity.hostName) · \(SelfIdentity.model) · \(SelfIdentity.localIPv4()) · ID \(SelfIdentity.deviceId)",
+                                "This Mac · \(SelfIdentity.hostName) · \(SelfIdentity.model) · \(SelfIdentity.localIPv4()) · ID \(SelfIdentity.deviceId)"))
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
@@ -2076,9 +2267,11 @@ struct ContentView: View {
         return cardContainer {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .center, spacing: 10) {
-                    sectionHeader(icon: "terminal", title: "运行日志", subtitle: "保留最近 300 行 · 可选中复制")
+                    sectionHeader(icon: "terminal",
+                                  title: lang.t("运行日志", "Runtime Log"),
+                                  subtitle: lang.t("保留最近 300 行 · 可选中复制", "Last 300 lines · selectable"))
                     Spacer()
-                    Button("清空") {
+                    Button(lang.t("清空", "Clear")) {
                         if c.mode == .send { c.clearLog() } else { r.clearLog() }
                     }
                     .controlSize(.small)
@@ -2092,7 +2285,7 @@ struct ContentView: View {
                                 Image(systemName: "text.alignleft")
                                     .font(.system(size: 16, weight: .medium))
                                     .foregroundStyle(.tertiary)
-                                Text("运行后这里会显示实时日志")
+                                Text(lang.t("运行后这里会显示实时日志", "Live logs will appear here after starting"))
                                     .font(.system(size: 11.5))
                                     .foregroundStyle(.secondary)
                             }
@@ -2132,53 +2325,474 @@ struct ContentView: View {
 
     // MARK: - 底部开源链接
 
-    private var githubMarkImage: NSImage {
+    private var footerBar: some View {
+        GitHubFooterView()
+    }
+
+    private func openPrivacy(_ pane: String) {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+}
+
+// MARK: - In-app updates
+
+enum UpdatePhase: Equatable {
+    case idle
+    case checking
+    case upToDate(version: String)
+    case available(version: String, downloadURL: URL, releaseURL: URL, size: Int64)
+    case downloading(version: String, progress: Double)
+    case extracting(version: String)
+    case installing(version: String)
+    case manualInstall(version: String, path: String)
+    case failed(String)
+}
+
+/// 检查 GitHub Releases 最新版本，下载 macOS 更新包并借助一个脱离进程的小脚本完成替换和重启。
+final class UpdateManager: NSObject, ObservableObject, URLSessionDownloadDelegate {
+    static let shared = UpdateManager()
+
+    @Published var phase: UpdatePhase = .idle
+
+    private var session: URLSession?
+    private var task: URLSessionDownloadTask?
+    private var stagingDir: URL?
+    private var zipURL: URL?
+    private var pendingVersion = ""
+    private var downloadCompleted = false
+    private let workQueue = DispatchQueue(label: "com.duocast.update", qos: .userInitiated)
+
+    var currentVersion: String {
+        if let override = ProcessInfo.processInfo.environment["DUOCAST_VERSION_OVERRIDE"], !override.isEmpty { return override }
+        return Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? duocastVersion
+    }
+
+    var isBusy: Bool {
+        switch phase {
+        case .checking, .downloading, .extracting, .installing: return true
+        default: return false
+        }
+    }
+
+    private static func versionParts(_ raw: String) -> [Int] {
+        let cleaned = raw.trimmingCharacters(in: CharacterSet(charactersIn: "vV "))
+        return cleaned.split(separator: ".").map { part in
+            Int(String(part.prefix(while: { $0.isNumber }))) ?? 0
+        }
+    }
+
+    private static func compare(_ a: [Int], _ b: [Int]) -> Int {
+        let n = max(a.count, b.count)
+        for i in 0..<n {
+            let x = i < a.count ? a[i] : 0
+            let y = i < b.count ? b[i] : 0
+            if x != y { return x > y ? 1 : -1 }
+        }
+        return 0
+    }
+
+    private func localizedError(_ error: Error) -> String {
+        let ns = error as NSError
+        if ns.domain == NSURLErrorDomain {
+            switch ns.code {
+            case NSURLErrorNotConnectedToInternet:
+                return L("网络不可用，请检查连接后重试", "No internet connection. Check your network and try again.")
+            case NSURLErrorTimedOut:
+                return L("连接超时，请稍后重试", "The request timed out. Please try again.")
+            case NSURLErrorCannotFindHost, NSURLErrorCannotConnectToHost:
+                return L("无法连接更新服务器，请检查网络或代理", "Could not reach the update server. Check your network or proxy.")
+            default:
+                break
+            }
+        }
+        return L("更新失败：", "Update failed: ") + ns.localizedDescription
+    }
+
+    private func fail(_ message: String) {
+        DispatchQueue.main.async { self.phase = .failed(message) }
+    }
+
+    func check() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self, !self.isBusy else { return }
+            self.phase = .checking
+            var request = URLRequest(url: duocastLatestReleaseAPI)
+            request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+            request.setValue("DuoCast/\(self.currentVersion)", forHTTPHeaderField: "User-Agent")
+            request.timeoutInterval = 15
+            URLSession.shared.dataTask(with: request) { [weak self] data, response, error in
+                guard let self = self else { return }
+                if let error = error {
+                    self.fail(self.localizedError(error))
+                    return
+                }
+                guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode), let data = data else {
+                    self.fail(L("无法读取 GitHub 发布信息，请稍后重试", "Could not read GitHub release information. Please try again."))
+                    return
+                }
+                do {
+                    guard let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                          let tag = obj["tag_name"] as? String,
+                          let assets = obj["assets"] as? [[String: Any]] else {
+                        self.fail(L("更新信息格式异常", "Unexpected release information format"))
+                        return
+                    }
+                    let releaseURL = URL(string: (obj["html_url"] as? String) ?? "") ?? duocastRepoURL
+                    let version = tag.trimmingCharacters(in: CharacterSet(charactersIn: "vV"))
+                    let remote = Self.versionParts(version)
+                    let local = Self.versionParts(self.currentVersion)
+                    if Self.compare(remote, local) > 0 {
+                        let chosen = assets.first { item in
+                            let name = (item["name"] as? String ?? "").lowercased()
+                            return name.contains("macos") && name.hasSuffix(".zip")
+                        } ?? assets.first { ($0["name"] as? String ?? "").lowercased().hasSuffix(".zip") }
+                        guard let asset = chosen,
+                              let rawURL = asset["browser_download_url"] as? String,
+                              let downloadURL = URL(string: rawURL) else {
+                            self.fail(L("该版本没有可用的 macOS 更新包", "This release has no macOS package available"))
+                            return
+                        }
+                        let size = Int64(asset["size"] as? Int ?? 0)
+                        DispatchQueue.main.async {
+                            self.phase = .available(version: version, downloadURL: downloadURL, releaseURL: releaseURL, size: size)
+                        }
+                    } else {
+                        DispatchQueue.main.async { self.phase = .upToDate(version: self.currentVersion) }
+                    }
+                } catch {
+                    self.fail(self.localizedError(error))
+                }
+            }.resume()
+        }
+    }
+
+    func downloadAndInstall() {
+        guard case let .available(version, url, _, _) = phase else { return }
+        phase = .downloading(version: version, progress: 0)
+        pendingVersion = version
+        downloadCompleted = false
+
+        let fm = FileManager.default
+        let tmp = fm.temporaryDirectory.appendingPathComponent("DuoCastUpdate-\(UUID().uuidString)", isDirectory: true)
+        do { try fm.createDirectory(at: tmp, withIntermediateDirectories: true) } catch {
+            fail(localizedError(error)); return
+        }
+        stagingDir = tmp
+        zipURL = tmp.appendingPathComponent("DuoCast-\(version)-macOS.zip")
+
+        let config = URLSessionConfiguration.default
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.timeoutIntervalForRequest = 30
+        config.timeoutIntervalForResource = 600
+        let s = URLSession(configuration: config, delegate: self, delegateQueue: nil)
+        session = s
+        var request = URLRequest(url: url)
+        request.setValue("DuoCast/\(currentVersion)", forHTTPHeaderField: "User-Agent")
+        let t = s.downloadTask(with: request)
+        task = t
+        t.resume()
+    }
+
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
+                    totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
+        let progress = totalBytesExpectedToWrite > 0 ? min(1, Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)) : 0
+        let v = pendingVersion
+        DispatchQueue.main.async {
+            if case .downloading = self.phase { self.phase = .downloading(version: v, progress: progress) }
+        }
+    }
+
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
+        guard let dst = zipURL else { return }
+        do {
+            try? FileManager.default.removeItem(at: dst)
+            try FileManager.default.copyItem(at: location, to: dst)
+            downloadCompleted = true
+            let v = pendingVersion
+            DispatchQueue.main.async { self.phase = .extracting(version: v) }
+            workQueue.async { [weak self] in self?.extractAndInstall(zip: dst, version: v) }
+        } catch {
+            fail(localizedError(error))
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        if let error = error, !downloadCompleted {
+            fail(localizedError(error))
+        }
+        session.finishTasksAndInvalidate()
+        if self.session === session { self.session = nil }
+    }
+
+    private func extractAndInstall(zip: URL, version: String) {
+        let fm = FileManager.default
+        guard let staging = stagingDir else { return }
+        let unpacked = staging.appendingPathComponent("unpacked", isDirectory: true)
+        try? fm.removeItem(at: unpacked)
+        do { try fm.createDirectory(at: unpacked, withIntermediateDirectories: true) } catch {
+            fail(localizedError(error)); return
+        }
+
+        let ditto = Process()
+        ditto.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+        ditto.arguments = ["-x", "-k", zip.path, unpacked.path]
+        ditto.standardOutput = FileHandle.nullDevice
+        ditto.standardError = FileHandle.nullDevice
+        do { try ditto.run(); ditto.waitUntilExit() } catch {
+            fail(localizedError(error)); return
+        }
+        guard ditto.terminationStatus == 0 else {
+            fail(L("解压更新包失败，请稍后重试", "Could not extract the update package. Please try again."))
+            return
+        }
+
+        var foundApp: URL?
+        if let enumerator = fm.enumerator(at: unpacked, includingPropertiesForKeys: nil) {
+            for case let url as URL in enumerator where url.pathExtension == "app" {
+                foundApp = url
+                break
+            }
+        }
+        guard let newApp = foundApp else {
+            fail(L("更新包内没有找到 DuoCast.app", "DuoCast.app was not found in the update package"))
+            return
+        }
+        let expectedID = Bundle.main.bundleIdentifier ?? "com.duocast.control"
+        guard let newBundle = Bundle(url: newApp), newBundle.bundleIdentifier == expectedID else {
+            fail(L("更新包校验失败：应用标识不匹配", "Update verification failed: bundle identifier mismatch"))
+            return
+        }
+
+        let env = ProcessInfo.processInfo.environment
+        // 自动化测试入口：把新 App 安装到指定目录并停在那里，不重启当前实例。
+        if let testDest = env["DUOCAST_UPDATE_DEST"], !testDest.isEmpty {
+            let destURL = URL(fileURLWithPath: testDest)
+            do {
+                try? fm.removeItem(at: destURL)
+                try fm.copyItem(at: newApp, to: destURL)
+                try? fm.removeItem(at: staging)
+                DispatchQueue.main.async { self.phase = .manualInstall(version: version, path: destURL.path) }
+            } catch {
+                fail(localizedError(error))
+            }
+            return
+        }
+
+        let currentBundle = Bundle.main.bundleURL
+        let currentPath = currentBundle.path
+        var destination: URL
+        if currentBundle.pathExtension == "app",
+           !currentPath.contains("/AppTranslocation/"),
+           !currentPath.hasPrefix("/private/var/folders/"),
+           fm.isWritableFile(atPath: currentBundle.deletingLastPathComponent().path) {
+            destination = currentBundle
+        } else {
+            destination = URL(fileURLWithPath: "/Applications/DuoCast.app")
+        }
+
+        let destinationParent = destination.deletingLastPathComponent()
+        guard fm.isWritableFile(atPath: destinationParent.path) else {
+            // 没有安装目录写权限时，把更新包放进「下载」并提示用户手动安装。
+            let downloads = fm.urls(for: .downloadsDirectory, in: .userDomainMask).first ?? fm.homeDirectoryForCurrentUser
+            let saved = downloads.appendingPathComponent("DuoCast-\(version)-macOS.zip")
+            do {
+                try? fm.removeItem(at: saved)
+                try fm.copyItem(at: zip, to: saved)
+                try? fm.removeItem(at: staging)
+                DispatchQueue.main.async { self.phase = .manualInstall(version: version, path: saved.path) }
+            } catch {
+                fail(localizedError(error))
+            }
+            return
+        }
+
+        let helperURL = staging.appendingPathComponent("install-update.sh")
+        let script = """
+        #!/bin/sh
+        OLD_PID="$1"
+        DEST="$2"
+        NEW_APP="$3"
+        TMP_DIR="$4"
+        i=0
+        while kill -0 "$OLD_PID" 2>/dev/null && [ "$i" -lt 120 ]; do
+          /bin/sleep 0.15
+          i=$((i+1))
+        done
+        /bin/sleep 0.35
+        BACKUP="${DEST}.duocast-old.$$"
+        if [ -e "$DEST" ]; then /bin/mv "$DEST" "$BACKUP" 2>/dev/null || true; fi
+        if /usr/bin/ditto "$NEW_APP" "$DEST"; then
+          /usr/bin/xattr -dr com.apple.quarantine "$DEST" 2>/dev/null || true
+          /usr/bin/open "$DEST"
+          /bin/rm -rf "$BACKUP" "$TMP_DIR"
+        else
+          /bin/rm -rf "$DEST"
+          if [ -e "$BACKUP" ]; then
+            /bin/mv "$BACKUP" "$DEST" 2>/dev/null || true
+            /usr/bin/open "$DEST" 2>/dev/null || true
+          fi
+          /bin/rm -rf "$TMP_DIR"
+        fi
+        """
+        do {
+            try script.write(to: helperURL, atomically: true, encoding: .utf8)
+            try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: helperURL.path)
+            DispatchQueue.main.async { self.phase = .installing(version: version) }
+            let helper = Process()
+            helper.executableURL = URL(fileURLWithPath: "/bin/sh")
+            helper.arguments = [helperURL.path, String(ProcessInfo.processInfo.processIdentifier),
+                                destination.path, newApp.path, staging.path]
+            helper.standardInput = FileHandle.nullDevice
+            helper.standardOutput = FileHandle.nullDevice
+            helper.standardError = FileHandle.nullDevice
+            try helper.run()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { NSApp.terminate(nil) }
+        } catch {
+            fail(localizedError(error))
+        }
+    }
+}
+
+// MARK: - Settings UI
+
+struct MotionButtonStyle: ButtonStyle {
+    var pressedScale: CGFloat = 0.955
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? pressedScale : 1)
+            .offset(y: configuration.isPressed ? 1 : 0)
+            .brightness(configuration.isPressed ? -0.035 : 0)
+            .animation(.spring(response: 0.26, dampingFraction: 0.62), value: configuration.isPressed)
+    }
+}
+
+struct SupportActionTile: View {
+    let icon: String
+    let title: String
+    let subtitle: String
+    let accent: Color
+    let trailing: String
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(accent.opacity(hovering ? 0.25 : 0.16))
+                        .frame(width: 40, height: 40)
+                    Image(systemName: icon)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(accent)
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(.primary)
+                    Text(subtitle).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 6)
+                Text(trailing).font(.system(size: 12, weight: .bold)).foregroundStyle(accent.opacity(0.95))
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, minHeight: 68, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    .fill(LinearGradient(colors: [accent.opacity(hovering ? 0.16 : 0.085), Color.primary.opacity(0.025)],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    .strokeBorder(accent.opacity(hovering ? 0.55 : 0.24), lineWidth: 1)
+            )
+            .shadow(color: accent.opacity(hovering ? 0.22 : 0.06), radius: hovering ? 12 : 6, x: 0, y: hovering ? 4 : 2)
+            .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+        }
+        .buttonStyle(MotionButtonStyle())
+        .scaleEffect(hovering ? 1.012 : 1)
+        .offset(y: hovering ? -1.5 : 0)
+        .animation(.spring(response: 0.32, dampingFraction: 0.74), value: hovering)
+        .onHover { hovering = $0 }
+    }
+}
+
+struct TipHeartsBurst: View {
+    let trigger: Int
+    @State private var progress: CGFloat = 0
+
+    var body: some View {
+        let fade = max(0, sin(Double(progress) * Double.pi))
+        ZStack {
+            ForEach(0..<6, id: \.self) { i in
+                let x = CGFloat((i % 3) - 1) * 24 + CGFloat(i - 2) * 5
+                Image(systemName: i % 2 == 0 ? "heart.fill" : "sparkle")
+                    .font(.system(size: i % 2 == 0 ? 12 : 9, weight: .semibold))
+                    .foregroundStyle((i % 2 == 0 ? Color.green : Color.mint).opacity(fade * 0.9))
+                    .offset(x: x * progress, y: -14 - 58 * progress - CGFloat(i % 3) * 7)
+                    .scaleEffect(0.45 + 0.75 * progress)
+                    .allowsHitTesting(false)
+            }
+        }
+        .onChange(of: trigger) { _, _ in
+            progress = 0
+            DispatchQueue.main.async {
+                withAnimation(.easeOut(duration: 0.95)) { progress = 1 }
+            }
+        }
+    }
+}
+
+struct GitHubFooterView: View {
+    @StateObject private var lang = LanguageStore.shared
+
+    private var markImage: NSImage {
         let img = NSImage(named: "github_mark") ?? NSImage()
         img.isTemplate = true
         return img
     }
 
-    private var footerBar: some View {
+    var body: some View {
         VStack(spacing: 0) {
             Divider().overlay(Color.primary.opacity(0.06))
             HStack(spacing: 7) {
-                Text("DuoCast 免费开源")
+                Text(lang.t("DuoCast 免费开源", "DuoCast is free & open source"))
                     .foregroundStyle(.secondary)
                 Text("·").foregroundStyle(.tertiary)
                 Button {
-                    NSWorkspace.shared.open(githubURL)
+                    NSWorkspace.shared.open(duocastRepoURL)
                 } label: {
                     HStack(spacing: 4) {
-                        Image(nsImage: githubMarkImage)
+                        Image(nsImage: markImage)
                             .renderingMode(.template)
                             .resizable()
                             .interpolation(.high)
                             .frame(width: 12, height: 12)
-                        Text("在 GitHub 点 Star")
+                        Text(lang.t("在 GitHub 点 Star", "Star on GitHub"))
                         Image(systemName: "arrow.up.right")
                             .font(.system(size: 8.5, weight: .semibold))
                     }
                     .foregroundStyle(Color.primary.opacity(0.84))
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .help("在浏览器中打开 GitHub 仓库：\(githubURL.absoluteString)")
+                .buttonStyle(MotionButtonStyle(pressedScale: 0.94))
+                .help(lang.t("在浏览器中打开 GitHub 仓库：","Open the GitHub repository in your browser: ") + duocastRepoURL.absoluteString)
                 Text("·").foregroundStyle(.tertiary)
                 Button {
-                    NSWorkspace.shared.open(githubURL)
+                    NSWorkspace.shared.open(duocastRepoURL)
                 } label: {
                     HStack(spacing: 4) {
                         Image(systemName: "heart")
                             .font(.system(size: 10.5, weight: .medium))
-                        Text("支持开发")
+                        Text(lang.t("支持开发", "Support development"))
                         Image(systemName: "arrow.up.right")
                             .font(.system(size: 8.5, weight: .semibold))
                     }
                     .foregroundStyle(Color.primary.opacity(0.84))
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .help("在 GitHub 上 Star 或关注 DuoCast")
+                .buttonStyle(MotionButtonStyle(pressedScale: 0.94))
+                .help(lang.t("在 GitHub 上 Star 或关注 DuoCast", "Star or follow DuoCast on GitHub"))
             }
             .font(.system(size: 11.5, weight: .medium))
             .padding(.vertical, 10)
@@ -2186,10 +2800,507 @@ struct ContentView: View {
             .background(Color.primary.opacity(0.018))
         }
     }
+}
 
-    private func openPrivacy(_ pane: String) {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") {
-            NSWorkspace.shared.open(url)
+struct SettingsView: View {
+    @StateObject private var lang = LanguageStore.shared
+    @StateObject private var updater = UpdateManager.shared
+    let onClose: () -> Void
+
+    @State private var showDonation = false
+    @State private var tipPulse = 0
+    @Namespace private var langNamespace
+
+    var body: some View {
+        VStack(spacing: 0) {
+            settingsHeader
+            Divider().overlay(Color.primary.opacity(0.06))
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    languageCard
+                    updateCard
+                    supportCard
+                    aboutCard
+                }
+                .padding(.horizontal, 24)
+                .padding(.top, 16)
+                .padding(.bottom, 24)
+                .frame(maxWidth: 780)
+                .frame(maxWidth: .infinity)
+            }
+            .scrollIndicators(.visible)
+            GitHubFooterView()
+        }
+        .onAppear {
+            if case .idle = updater.phase { updater.check() }
+        }
+    }
+
+    // MARK: Header
+
+    private var settingsHeader: some View {
+        HStack(spacing: 12) {
+            Button(action: onClose) {
+                HStack(spacing: 4) {
+                    Image(systemName: "chevron.left").font(.system(size: 11, weight: .bold))
+                    Text(lang.t("返回", "Back")).font(.system(size: 12, weight: .semibold))
+                }
+                .foregroundStyle(Color.primary.opacity(0.86))
+                .padding(.horizontal, 11)
+                .padding(.vertical, 7)
+                .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.primary.opacity(0.06)))
+                .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Color.primary.opacity(0.09), lineWidth: 1))
+            }
+            .buttonStyle(MotionButtonStyle())
+            .help(lang.t("返回控制台（⌘[）", "Back to console"))
+
+            ZStack {
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .fill(LinearGradient(colors: [Color.accentColor, Color.accentColor.opacity(0.72)],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .frame(width: 42, height: 42)
+                    .shadow(color: Color.accentColor.opacity(0.28), radius: 8, x: 0, y: 3)
+                Image(systemName: "gearshape.fill")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(.white)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 7) {
+                    Text(lang.t("设置", "Settings")).font(.system(size: 23, weight: .bold))
+                    Text("v\(duocastVersion)")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(Color.primary.opacity(0.06)))
+                }
+                Text(lang.t("界面语言、软件更新与支持作者", "Language, updates and supporting the project"))
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 12)
+        }
+        .padding(.horizontal, 24)
+        .padding(.top, 18)
+        .padding(.bottom, 14)
+        .frame(maxWidth: 780)
+        .frame(maxWidth: .infinity)
+    }
+
+    // MARK: Shared styling
+
+    private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        content()
+            .padding(18)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(Color(nsColor: .controlBackgroundColor))
+                    .shadow(color: Color.black.opacity(0.12), radius: 10, x: 0, y: 3)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(
+                        LinearGradient(colors: [Color.primary.opacity(0.11), Color.primary.opacity(0.045)],
+                                       startPoint: .top, endPoint: .bottom),
+                        lineWidth: 1
+                    )
+            )
+    }
+
+    private func sectionHeader(icon: String, title: String, subtitle: String) -> some View {
+        HStack(spacing: 11) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(Color.accentColor.opacity(0.14))
+                    .frame(width: 30, height: 30)
+                Image(systemName: icon)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Color.accentColor)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: 14.5, weight: .semibold))
+                if !subtitle.isEmpty {
+                    Text(subtitle).font(.system(size: 11.5)).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+
+    private func secondaryLabel(_ title: String, icon: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon).font(.system(size: 11.5, weight: .semibold))
+            Text(title).font(.system(size: 12.5, weight: .semibold))
+        }
+        .foregroundStyle(Color.primary.opacity(0.88))
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.06)))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.primary.opacity(0.10), lineWidth: 1))
+    }
+
+    private func primaryLabel(_ title: String, icon: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon).font(.system(size: 11.5, weight: .semibold))
+            Text(title).font(.system(size: 12.5, weight: .semibold))
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 15)
+        .padding(.vertical, 8)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(LinearGradient(colors: [Color.accentColor, Color.accentColor.opacity(0.74)],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+        )
+        .shadow(color: Color.accentColor.opacity(0.28), radius: 8, x: 0, y: 3)
+    }
+
+    // MARK: Language
+
+    private var languageCard: some View {
+        card {
+            VStack(alignment: .leading, spacing: 12) {
+                sectionHeader(icon: "globe",
+                              title: lang.t("界面语言", "Language"),
+                              subtitle: lang.t("即时切换整个控制台的中文 / English", "Switch the whole console between 中文 and English instantly"))
+                HStack(spacing: 4) {
+                    ForEach(AppLanguage.allCases, id: \.self) { item in
+                        let selected = lang.language == item
+                        Button {
+                            guard lang.language != item else { return }
+                            withAnimation(.spring(response: 0.42, dampingFraction: 0.76)) {
+                                lang.language = item
+                            }
+                        } label: {
+                            HStack(spacing: 7) {
+                                Image(systemName: item == .zh ? "character.bubble.fill" : "character.bubble")
+                                    .font(.system(size: 12, weight: .semibold))
+                                Text(item.nativeName)
+                                    .font(.system(size: 12.5, weight: .semibold))
+                                if selected {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .font(.system(size: 11, weight: .semibold))
+                                        .transition(.scale.combined(with: .opacity))
+                                }
+                            }
+                            .foregroundStyle(selected ? Color.white : Color.primary.opacity(0.82))
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
+                            .frame(minWidth: 132)
+                            .background(
+                                ZStack {
+                                    if selected {
+                                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                            .fill(LinearGradient(colors: [Color.accentColor, Color.accentColor.opacity(0.74)],
+                                                                 startPoint: .topLeading, endPoint: .bottomTrailing))
+                                            .matchedGeometryEffect(id: "languagePill", in: langNamespace)
+                                    }
+                                }
+                            )
+                            .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        }
+                        .buttonStyle(MotionButtonStyle())
+                        .accessibilityLabel(item.nativeName)
+                        .accessibilityValue(selected ? lang.t("已选择", "Selected") : lang.t("未选择", "Not selected"))
+                    }
+                }
+                .padding(4)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.primary.opacity(0.045)))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.primary.opacity(0.07), lineWidth: 1))
+
+                Text(lang.t("切换后立即生效，并会记住你的选择。", "Takes effect immediately and is remembered on this Mac."))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    // MARK: Updates
+
+    private struct StatusInfo {
+        let text: String
+        let icon: String
+        let color: Color
+        let progress: Double?
+        let releaseURL: URL?
+    }
+
+    private var updateInfo: StatusInfo {
+        switch updater.phase {
+        case .idle:
+            return StatusInfo(text: lang.t("点击「检查更新」，从 GitHub Releases 获取最新版本。", "Click “Check for Updates” to query the latest GitHub release."),
+                              icon: "arrow.triangle.2.circlepath", color: .secondary, progress: nil, releaseURL: nil)
+        case .checking:
+            return StatusInfo(text: lang.t("正在连接 GitHub 检查新版本…", "Checking GitHub for a newer release…"),
+                              icon: "arrow.triangle.2.circlepath", color: Color.accentColor, progress: nil, releaseURL: nil)
+        case .upToDate(let version):
+            return StatusInfo(text: lang.t("已是最新版本（v\(version)）", "You're up to date (v\(version))"),
+                              icon: "checkmark.seal.fill", color: .green, progress: nil, releaseURL: nil)
+        case .available(let version, _, let releaseURL, _):
+            return StatusInfo(text: lang.t("发现新版本 v\(version)，可直接下载并安装。", "New version v\(version) is available — download and install directly."),
+                              icon: "sparkles", color: Color.accentColor, progress: nil, releaseURL: releaseURL)
+        case .downloading(let version, let progress):
+            return StatusInfo(text: lang.t("正在下载 v\(version) · \(Int(progress * 100))%", "Downloading v\(version) · \(Int(progress * 100))%"),
+                              icon: "arrow.down.circle.fill", color: Color.accentColor, progress: progress, releaseURL: nil)
+        case .extracting:
+            return StatusInfo(text: lang.t("下载完成，正在解压更新包…", "Download complete — extracting the update…"),
+                              icon: "shippingbox.fill", color: Color.accentColor, progress: nil, releaseURL: nil)
+        case .installing(let version):
+            return StatusInfo(text: lang.t("正在安装 v\(version)，DuoCast 即将重新启动…", "Installing v\(version) — DuoCast will relaunch shortly…"),
+                              icon: "checkmark.circle.fill", color: .green, progress: nil, releaseURL: nil)
+        case .manualInstall(let version, let path):
+            return StatusInfo(text: lang.t("v\(version) 更新包已保存：\(URL(fileURLWithPath: path).lastPathComponent)", "v\(version) package saved: \(URL(fileURLWithPath: path).lastPathComponent)"),
+                              icon: "checkmark.circle.fill", color: .green, progress: nil, releaseURL: nil)
+        case .failed(let message):
+            return StatusInfo(text: message, icon: "exclamationmark.triangle.fill", color: .orange, progress: nil, releaseURL: nil)
+        }
+    }
+
+    private var updateCard: some View {
+        let info = updateInfo
+        return card {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .top, spacing: 10) {
+                    sectionHeader(icon: "arrow.triangle.2.circlepath.circle.fill",
+                                  title: lang.t("软件更新", "Software Update"),
+                                  subtitle: lang.t("通过 GitHub Releases 检查并直接下载安装更新", "Check GitHub Releases and install updates directly in the app"))
+                    Spacer(minLength: 8)
+                    Text("v\(updater.currentVersion)")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(Color.accentColor)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(Color.accentColor.opacity(0.12)))
+                        .overlay(Capsule().strokeBorder(Color.accentColor.opacity(0.24), lineWidth: 1))
+                }
+
+                HStack(alignment: .top, spacing: 9) {
+                    Image(systemName: info.icon)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(info.color)
+                        .frame(width: 20, height: 20)
+                        .id(info.icon + info.text)
+                        .transition(.scale(scale: 0.5).combined(with: .opacity))
+                    VStack(alignment: .leading, spacing: 7) {
+                        Text(info.text)
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundStyle(info.color == .secondary ? Color.secondary : info.color)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if let progress = info.progress {
+                            ProgressView(value: progress)
+                                .progressViewStyle(.linear)
+                                .tint(Color.accentColor)
+                                .animation(.easeOut(duration: 0.2), value: progress)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(11)
+                .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(info.color.opacity(0.07)))
+                .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(info.color.opacity(0.16), lineWidth: 1))
+                .animation(.spring(response: 0.38, dampingFraction: 0.78), value: updater.phase)
+
+                HStack(spacing: 9) {
+                    if case .checking = updater.phase {
+                        HStack(spacing: 6) {
+                            ProgressView().controlSize(.small)
+                            Text(lang.t("正在检查…", "Checking…")).font(.system(size: 12.5, weight: .semibold))
+                        }
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.05)))
+                    } else {
+                        Button {
+                            updater.check()
+                        } label: {
+                            secondaryLabel(lang.t("检查更新", "Check for Updates"), icon: "arrow.clockwise")
+                        }
+                        .buttonStyle(MotionButtonStyle())
+                        .disabled(updater.isBusy)
+                    }
+
+                    switch updater.phase {
+                    case .available(let version, _, _, _):
+                        Button {
+                            updater.downloadAndInstall()
+                        } label: {
+                            primaryLabel(lang.t("下载并安装 v\(version)", "Download & Install v\(version)"), icon: "arrow.down.circle.fill")
+                        }
+                        .buttonStyle(MotionButtonStyle())
+                    case .downloading, .extracting:
+                        HStack(spacing: 6) {
+                            ProgressView().controlSize(.small)
+                            Text(lang.t("处理中…", "Working…")).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(.secondary)
+                        }
+                        .padding(.horizontal, 12)
+                    case .installing:
+                        Text(lang.t("即将重启", "Relaunching"))
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(.green)
+                            .padding(.horizontal, 12)
+                    case .manualInstall(_, let path):
+                        Button {
+                            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+                        } label: {
+                            primaryLabel(lang.t("在访达中显示", "Show in Finder"), icon: "folder")
+                        }
+                        .buttonStyle(MotionButtonStyle())
+                    default:
+                        EmptyView()
+                    }
+
+                    if let releaseURL = info.releaseURL {
+                        Button {
+                            NSWorkspace.shared.open(releaseURL)
+                        } label: {
+                            secondaryLabel(lang.t("发布说明", "Release Notes"), icon: "doc.text")
+                        }
+                        .buttonStyle(MotionButtonStyle())
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+    }
+
+    // MARK: Support & donation
+
+    private var supportCard: some View {
+        card {
+            VStack(alignment: .leading, spacing: 14) {
+                sectionHeader(icon: "heart.text.square.fill",
+                              title: lang.t("联系与支持", "Contact & Support"),
+                              subtitle: lang.t("遇到问题或想支持作者？都可以从这里开始", "Found a bug or want to support the author? Start here"))
+
+                HStack(spacing: 12) {
+                    SupportActionTile(icon: "exclamationmark.bubble.fill",
+                                      title: lang.t("在 GitHub 提 Issue", "Open a GitHub Issue"),
+                                      subtitle: lang.t("报告 Bug 或提出功能建议", "Report a bug or suggest a feature"),
+                                      accent: Color.accentColor,
+                                      trailing: "↗") {
+                        NSWorkspace.shared.open(duocastIssuesURL)
+                    }
+                    .help(lang.t("在浏览器中打开 DuoCast 的 GitHub Issue 页面", "Open DuoCast's GitHub issue page in your browser"))
+
+                    ZStack {
+                        SupportActionTile(icon: "heart.fill",
+                                          title: lang.t("微信打赏", "WeChat Tip"),
+                                          subtitle: lang.t("请作者喝杯咖啡", "Buy the author a coffee"),
+                                          accent: Color(red: 0.18, green: 0.74, blue: 0.38),
+                                          trailing: showDonation ? "−" : "＋") {
+                            tipPulse += 1
+                            withAnimation(.spring(response: 0.46, dampingFraction: 0.78)) {
+                                showDonation.toggle()
+                            }
+                        }
+                        .help(lang.t("展开或收起微信打赏二维码", "Show or hide the WeChat QR code"))
+                        TipHeartsBurst(trigger: tipPulse)
+                    }
+                }
+
+                if showDonation {
+                    donationPanel
+                        .transition(.asymmetric(
+                            insertion: .scale(scale: 0.94, anchor: .top).combined(with: .opacity).combined(with: .move(edge: .top)),
+                            removal: .opacity.combined(with: .scale(scale: 0.97, anchor: .top))
+                        ))
+                }
+            }
+        }
+    }
+
+    private var qrImageView: some View {
+        Group {
+            if let url = Bundle.main.url(forResource: "wechat_qr", withExtension: "jpg"),
+               let image = NSImage(contentsOf: url) {
+                Image(nsImage: image)
+                    .resizable()
+                    .interpolation(.high)
+                    .aspectRatio(contentMode: .fit)
+            } else {
+                VStack(spacing: 6) {
+                    Image(systemName: "qrcode").font(.system(size: 42, weight: .medium))
+                    Text("wechat_qr.jpg").font(.system(size: 10))
+                }
+                .foregroundStyle(.secondary)
+            }
+        }
+        .frame(width: 164, height: 172)
+        .padding(7)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.green.opacity(0.30), lineWidth: 1))
+        .shadow(color: Color.black.opacity(0.20), radius: 10, x: 0, y: 4)
+    }
+
+    private var donationPanel: some View {
+        HStack(alignment: .center, spacing: 16) {
+            VStack(alignment: .leading, spacing: 9) {
+                HStack(spacing: 6) {
+                    Image(systemName: "heart.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Color(red: 0.18, green: 0.74, blue: 0.38))
+                    Text(lang.t("微信扫码支持作者", "Scan with WeChat to support"))
+                        .font(.system(size: 13, weight: .semibold))
+                }
+                Text(lang.t("如果这个软件能帮助到你，可以考虑给作者一些支持，感激不尽",
+                            "If DuoCast has been helpful, consider supporting the author — it truly means a lot."))
+                    .font(.system(size: 12.5, weight: .medium))
+                    .lineSpacing(3)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(lang.t("打开微信 → 扫一扫 → 输入任意金额", "Open WeChat → Scan → enter any amount you like"))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            qrImageView
+        }
+        .padding(16)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(LinearGradient(colors: [Color.green.opacity(0.10), Color.primary.opacity(0.03)],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(Color.green.opacity(0.24), lineWidth: 1)
+        )
+        .shadow(color: Color.green.opacity(0.12), radius: 18, x: 0, y: 6)
+    }
+
+    // MARK: About
+
+    private var aboutCard: some View {
+        card {
+            HStack(spacing: 14) {
+                if let icon = NSApp.applicationIconImage {
+                    Image(nsImage: icon)
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(width: 44, height: 44)
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("DuoCast v\(duocastVersion)")
+                        .font(.system(size: 14, weight: .semibold))
+                    Text(lang.t("把闲置笔记本变成真正的无线副屏 · Apache-2.0 开源",
+                                "Turn an idle laptop into a real wireless second screen · Apache-2.0"))
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
+                    Text(lang.t("© 2026 mixsad · SwiftUI / WPF / C++ · 局域网自动发现 · HDR10",
+                                "© 2026 mixsad · SwiftUI / WPF / C++ · LAN auto-discovery · HDR10"))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.tertiary)
+                }
+                Spacer(minLength: 8)
+                Button {
+                    NSWorkspace.shared.open(duocastRepoURL)
+                } label: {
+                    secondaryLabel(lang.t("GitHub 仓库", "GitHub Repo"), icon: "link")
+                }
+                .buttonStyle(MotionButtonStyle())
+            }
         }
     }
 }
@@ -2203,6 +3314,7 @@ struct DeviceRow: View {
     let disabled: Bool
     let onSelect: () -> Void
     @State private var hovering = false
+    @StateObject private var lang = LanguageStore.shared
 
     var body: some View {
         Button(action: onSelect) {
@@ -2232,10 +3344,10 @@ struct DeviceRow: View {
                         if !device.model.isEmpty && device.model != device.name {
                             badge(device.model, color: .secondary)
                         }
-                        if device.busy { badge("使用中", color: .orange) }
-                        if !device.hwDec { badge("软解回退", color: .secondary) }
+                        if device.busy { badge(lang.t("使用中", "In use"), color: .orange) }
+                        if !device.hwDec { badge(lang.t("软解回退", "SW decode"), color: .secondary) }
                     }
-                    Text(device.detailLine)
+                    Text(device.localizedDetailLine(lang.language))
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
@@ -2246,13 +3358,13 @@ struct DeviceRow: View {
                     HStack(spacing: 4) {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.system(size: 15, weight: .semibold))
-                        Text("已配对")
+                        Text(lang.t("已配对", "Paired"))
                             .font(.system(size: 10.5, weight: .medium))
                     }
                     .foregroundStyle(Color.accentColor)
                 } else if hovering && !disabled {
                     HStack(spacing: 3) {
-                        Text("配对")
+                        Text(lang.t("配对", "Pair"))
                         Image(systemName: "chevron.right")
                             .font(.system(size: 9, weight: .bold))
                     }
@@ -2278,9 +3390,10 @@ struct DeviceRow: View {
         .disabled(disabled)
         .opacity(disabled && !selected ? 0.7 : 1)
         .onHover { hovering = $0 }
-        .accessibilityLabel("\(device.name)，\(device.model)，\(device.hdr ? "支持 HDR10，" : "")\(device.detailLine)")
-        .accessibilityValue(selected ? "已配对" : "未配对")
-        .help("点击选择并自动配对这台 Windows 电脑：记住设备并自动更新 IP / 端口；发送模式下还会按它的屏幕自动适配画布、分辨率、帧率和码率")
+        .accessibilityLabel("\(device.name), \(device.model), \(device.hdr ? lang.t("支持 HDR10，", "HDR10, ") : "")\(device.localizedDetailLine(lang.language))")
+        .accessibilityValue(selected ? lang.t("已配对", "Paired") : lang.t("未配对", "Not paired"))
+        .help(lang.t("点击选择并自动配对这台 Windows 电脑：记住设备并自动更新 IP / 端口；发送模式下还会按它的屏幕自动适配画布、分辨率、帧率和码率",
+                     "Click to select and auto-pair this Windows computer: remembers the device and updates IP / port automatically; in send mode it also matches canvas, resolution, frame rate and bitrate to its display"))
     }
 
     private func badge(_ text: String, color: Color) -> some View {
@@ -2301,7 +3414,7 @@ struct DuoCastApp: App {
     @StateObject private var controller = SenderController.shared
 
     var body: some Scene {
-        WindowGroup("DuoCast 控制台") {
+        WindowGroup("DuoCast") {
             ContentView()
                 .environmentObject(controller)
         }

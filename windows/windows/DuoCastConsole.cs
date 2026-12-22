@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Management;
 using System.Net;
@@ -24,6 +25,8 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Markup;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
 using Ellipse = System.Windows.Shapes.Ellipse;
 using System.Windows.Resources;
 using System.Windows.Threading;
@@ -91,7 +94,10 @@ namespace DuoCastConsole
     {
         private const int kDiscoveryPort = 47779;
         private const int kDefaultPort = 47777;
+        private const string kVersion = "1.8";
         private const string kGitHubUrl = "https://github.com/mixsad/DuoCast";
+        private const string kIssuesUrl = "https://github.com/mixsad/DuoCast/issues/new";
+        private const string kLatestReleaseApi = "https://api.github.com/repos/mixsad/DuoCast/releases/latest";
 
         private Window _win;
         private string _exeDir;
@@ -100,6 +106,21 @@ namespace DuoCastConsole
         private string _senderExe;
         private string _recvLogPath;
         private string _sendLogPath;
+
+        // 语言 / 设置
+        private string _lang = "zh";
+        private bool _langSwitching = false;
+        private bool _settingsOpen = false;
+        private bool _donateOpen = false;
+        private readonly Dictionary<FrameworkElement, string[]> _i18nText = new Dictionary<FrameworkElement, string[]>();
+        private readonly Dictionary<FrameworkElement, string[]> _i18nTips = new Dictionary<FrameworkElement, string[]>();
+        private Grid _hero, _mainContent, _settingsPanel;
+        private Button _btnSettings, _btnSettingsBack, _btnIssue, _btnDonate, _btnUpdateCheck, _btnUpdateInstall, _btnUpdateOpen, _btnUpdateNotes, _btnAboutRepo;
+        private RadioButton _langZh, _langEn;
+        private Border _donatePanel, _updateStatusBar, _updateProgressTrack, _updateProgressFill;
+        private Canvas _heartCanvas;
+        private Image _tipQrImage;
+        private TextBlock _settingsHeading, _settingsSubheading, _updateBadge, _updateStatusGlyph, _updateStatus, _updateDetail, _donateChevron;
 
         // 本机信息
         private string _localId = "";
@@ -122,7 +143,6 @@ namespace DuoCastConsole
         private volatile bool _recvHdrWanted = false;
         private volatile bool _sendHdrWanted = false;
         private TextBlock _resHint, _selectedInfo, _sendEvent, _scanStatus, _sendFps, _sendRate, _sendDrops, _sendResText;
-        private TextBlock _sendFpsVal, _sendRateVal;
 
         // 状态
         private int _selectedMonitor = 0;
@@ -135,6 +155,23 @@ namespace DuoCastConsole
         private bool _stoppingSend = false;
         private string _lastRecvLog = "";
         private string _lastSendLog = "";
+        private string _recvEventZh = "", _recvEventEn = "";
+        private string _sendEventZh = "", _sendEventEn = "";
+
+        // 更新
+        private class ReleaseInfo
+        {
+            public string Tag = "", Version = "", Notes = "", HtmlUrl = "", AssetName = "", AssetUrl = "";
+        }
+        private enum UpdatePhase { Idle, Checking, UpToDate, Available, Downloading, Extracting, Installing, ManualInstall, Error }
+        private UpdatePhase _updatePhase = UpdatePhase.Idle;
+        private ReleaseInfo _latestRelease = null;
+        private string _updateMsgZh = "", _updateMsgEn = "";
+        private string _updateDetailZh = "", _updateDetailEn = "";
+        private string _savedUpdatePath = "";
+        private double _updateProgress = 0;
+        private int _updatePercent = 0;
+        private bool _updateRunning = false;
 
         // 发现
         private UdpClient _udp = null;
@@ -164,10 +201,14 @@ namespace DuoCastConsole
             _sendLogPath = Path.Combine(_logDir, "console_sender.log");
 
             BindElements();
+            CollectI18n(_win);
             LoadPrefs();
+            ApplyLanguage();
             InitLocalInfo();
-            BuildMonitorList();
+            RefreshDynamicTexts();
+            LoadQrImage();
             AttachEvents();
+            InitSettingsUi();
             StartDiscovery();
 
             _timer = new DispatcherTimer();
@@ -212,6 +253,221 @@ namespace DuoCastConsole
             return _win.FindName(name) as T;
         }
 
+        private string L(string zh, string en)
+        {
+            return _lang == "en" ? en : zh;
+        }
+
+        private string Tr(string zh)
+        {
+            switch (zh)
+            {
+                case "Windows 控制台": return "Windows Console";
+                case "让电脑互为无线副屏": return "Turn your computers into wireless second screens";
+                case "同一 Wi-Fi 自动发现 · 硬件编解码 · 最高 120Hz · HDR10 双向传输": return "Same Wi-Fi auto-discovery · Hardware codecs · Up to 120Hz · Bidirectional HDR10";
+                case "接收 Mac 画面": return "Receive from Mac";
+                case "投屏到 Mac": return "Cast to Mac";
+                case "把 Mac 变成无线副屏": return "Use this PC as a wireless second screen";
+                case "点击启动后，这台电脑会等待同一局域网内的 Mac 发起投屏；默认以窗口显示，不会盖住你正在做的事。": return "Once started, this PC waits for a Mac on the same network to cast here. It opens in a window by default so it never covers what you are doing.";
+                case "分辨率": return "Resolution";
+                case "实时帧率": return "Live FPS";
+                case "实时码率": return "Live bitrate";
+                case "接收设置": return "Receiver Settings";
+                case "显示位置": return "Display";
+                case "显示方式": return "Display mode";
+                case "全屏": return "Full screen";
+                case "窗口": return "Window";
+                case "键鼠控制这台电脑": return "Control this PC with Mac input";
+                case "允许 Mac 端的鼠标和键盘操作本机；关闭后仅观看画面": return "Allow the Mac's mouse and keyboard to control this PC; turn off for view-only mode";
+                case "HDR10 显示": return "HDR10 display";
+                case "Mac 发来 HDR10 画面且本机已开启 Windows HDR 时原生显示；否则自动做 SDR 色调映射": return "Shown natively when the Mac sends HDR10 and Windows HDR is on; otherwise tone-mapped to SDR";
+                case "这台电脑": return "This PC";
+                case "设备名": return "Device";
+                case "局域网 IP": return "LAN IP";
+                case "设备 ID": return "Device ID";
+                case "机型": return "Model";
+                case "首次接收时，请在 Windows 防火墙中允许 DuoCast 通过专用网络。Mac 端会自动发现这台电脑，无需手动填写 IP。": return "On first receive, allow DuoCast through Windows Firewall on private networks. The Mac discovers this PC automatically — no IP needed.";
+                case "把 Windows 投到 Mac": return "Cast Windows to Mac";
+                case "选择一台在线的 Mac，把当前桌面作为它的无线扩展屏。": return "Select an online Mac and use this desktop as its wireless extended display.";
+                case "刷新列表": return "Refresh";
+                case "正在寻找附近的 Mac": return "Looking for nearby Macs";
+                case "请在 Mac 上打开 DuoCast 并进入「接收 Windows 画面」。同一 Wi-Fi 下会自动出现在这里。": return "Open DuoCast on your Mac and switch to “Receive from Windows”. It will appear here automatically on the same Wi-Fi.";
+                case "画质与编码": return "Quality & Encoding";
+                case "原生": return "Native";
+                case "帧率": return "Frame rate";
+                case "码率上限": return "Bitrate cap";
+                case "默认使用 H.264 SDR（延迟最低、兼容性最好）；开启 HDR10 后切换为 HEVC Main10 10-bit，显卡不支持时自动回退 SDR": return "Uses H.264 SDR by default (lowest latency, best compatibility). Enabling HDR10 switches to HEVC Main10 10-bit and falls back to SDR automatically if the GPU does not support it";
+                case "HDR10 投屏": return "HDR10 casting";
+                case "10-bit BT.2020/PQ，建议码率 30–50M；需要显卡支持 HEVC 硬件编码，接收端也需开启 HDR": return "10-bit BT.2020/PQ; 30–50M recommended; needs GPU HEVC hardware encoding and HDR enabled on the receiver";
+                case "三步开始投屏": return "Cast in 3 steps";
+                case "1  在 Mac 上打开 DuoCast，切到「接收 Windows 画面」\n2  在上方列表选择这台 Mac，点击「开始投屏」\n3  投屏中按 Mac 上的 Esc 可退出；点「停止投屏」结束发送":
+                    return "1  Open DuoCast on your Mac and switch to “Receive from Windows”\n2  Pick that Mac above and click “Start Casting”\n3  Press Esc on the Mac to exit casting; click “Stop Casting” here to end";
+                case "DuoCast 免费开源": return "DuoCast is free & open source";
+                case "在 GitHub 点 Star": return "Star on GitHub";
+                case "支持开发": return "Support development";
+                case "在浏览器中打开 GitHub 仓库": return "Open the GitHub repository in your browser";
+                case "在 GitHub 上 Star 或关注 DuoCast": return "Star or follow DuoCast on GitHub";
+                case "最小化": return "Minimize";
+                case "关闭": return "Close";
+                case "设置": return "Settings";
+                case "返回": return "Back";
+                case "界面语言、软件更新与支持作者": return "Language, updates and supporting the author";
+                case "界面语言": return "Language";
+                case "即时切换整个控制台的中文 / English": return "Switch the whole console between 中文 and English instantly";
+                case "切换后立即生效，并记住你的选择。": return "Takes effect immediately and is remembered on this PC.";
+                case "联系与支持": return "Contact & Support";
+                case "遇到问题或想支持作者？都可以从这里开始": return "Found a bug or want to support the author? Start here";
+                case "在 GitHub 提 Issue": return "Open a GitHub Issue";
+                case "报告 Bug 或提出功能建议": return "Report a bug or suggest a feature";
+                case "微信打赏": return "WeChat Tip";
+                case "请作者喝杯咖啡": return "Buy the author a coffee";
+                case "微信扫码支持作者": return "Scan with WeChat to support";
+                case "如果这个软件能帮助到你，可以考虑给作者一些支持，感激不尽": return "If DuoCast has been helpful, consider supporting the author — it truly means a lot.";
+                case "打开微信 → 扫一扫 → 输入任意金额": return "Open WeChat → Scan → enter any amount you like";
+                case "软件更新": return "Software Update";
+                case "通过 GitHub Releases 检查并直接下载安装更新": return "Check GitHub Releases and install updates directly in the app";
+                case "检查更新": return "Check for Updates";
+                case "发布说明": return "Release Notes";
+                case "打开文件夹": return "Open Folder";
+                case "把闲置笔记本变成真正的无线副屏 · Apache-2.0 开源": return "Turn an idle laptop into a true wireless second screen · Apache-2.0 open source";
+                case "© 2026 mixsad · WPF / C++ · HDR10": return "© 2026 mixsad · WPF / C++ · HDR10";
+                case "GitHub 仓库": return "GitHub Repository";
+            }
+            return null;
+        }
+
+        private bool IsDynamicElement(string name)
+        {
+            switch (name)
+            {
+                case "LocalChip": case "FooterStatus": case "FooterDevice":
+                case "RecvStatus": case "RecvSub": case "RecvEvent":
+                case "RecvStatRes": case "RecvStatFps": case "RecvStatRate":
+                case "ResHint": case "SelectedInfo": case "SendEvent":
+                case "SendFps": case "SendRate": case "SendDrops": case "SendResText":
+                case "ScanStatus": case "BtnRecv": case "BtnSend": case "ResNative":
+                case "UpdateBadge": case "UpdateStatus": case "UpdateDetail":
+                    return true;
+            }
+            return false;
+        }
+
+        private void CollectI18n(DependencyObject parent)
+        {
+            foreach (object obj in LogicalTreeHelper.GetChildren(parent))
+            {
+                DependencyObject d = obj as DependencyObject;
+                if (d == null) continue;
+                FrameworkElement fe = d as FrameworkElement;
+                TextBlock tb = d as TextBlock;
+                if (tb != null && fe != null && !IsDynamicElement(fe.Name))
+                {
+                    string en = Tr(tb.Text);
+                    if (en != null) _i18nText[tb] = new string[] { tb.Text, en };
+                }
+                ContentControl cc = d as ContentControl;
+                if (cc != null && fe != null && !IsDynamicElement(fe.Name))
+                {
+                    string s = cc.Content as string;
+                    if (s != null)
+                    {
+                        string en = Tr(s);
+                        if (en != null) _i18nText[cc] = new string[] { s, en };
+                    }
+                }
+                if (fe != null && fe.ToolTip is string)
+                {
+                    string tt = (string)fe.ToolTip;
+                    string en = Tr(tt);
+                    if (en != null) _i18nTips[fe] = new string[] { tt, en };
+                }
+                CollectI18n(d);
+            }
+        }
+
+        private void ApplyLanguage()
+        {
+            foreach (KeyValuePair<FrameworkElement, string[]> kv in _i18nText)
+            {
+                string val = L(kv.Value[0], kv.Value[1]);
+                TextBlock tb = kv.Key as TextBlock;
+                if (tb != null) { tb.Text = val; continue; }
+                ContentControl cc = kv.Key as ContentControl;
+                if (cc != null) cc.Content = val;
+            }
+            foreach (KeyValuePair<FrameworkElement, string[]> kv in _i18nTips)
+                kv.Key.ToolTip = L(kv.Value[0], kv.Value[1]);
+
+            _langSwitching = true;
+            if (_langZh != null) _langZh.IsChecked = (_lang == "zh");
+            if (_langEn != null) _langEn.IsChecked = (_lang == "en");
+            _langSwitching = false;
+
+            if (_localName != null && _localName.Length > 0) RefreshDynamicTexts();
+            RenderUpdateUi();
+        }
+
+        private void RefreshDynamicTexts()
+        {
+            if (_localChip != null) _localChip.Text = L("本机 · ", "This PC · ") + _localName;
+            if (_footerDevice != null)
+                _footerDevice.Text = string.Format("DuoCast {0} · {1}×{2}@{3}Hz", kVersion, _localW, _localH, _localRefresh);
+            if (_resNative != null) _resNative.Content = L("原生", "Native");
+
+            RefreshDiscoveryFooter();
+            BuildMonitorList();
+            UpdateSendOptionHints();
+
+            if (_recvProc == null) ResetReceiverUi("接收未启动", "Receiver not started", "点击下方按钮，开始等待 Mac 连接", "Click the button below to start waiting for a Mac");
+            else
+            {
+                _btnRecv.Content = L("停止接收", "Stop Receiving");
+                _lastRecvLog = "";
+                PollReceiverLog();
+            }
+            if (_recvEvent != null) _recvEvent.Text = L(_recvEventZh, _recvEventEn);
+
+            if (_sendProc == null) ResetSenderUi(null, null);
+            else
+            {
+                _btnSend.Content = L("停止投屏", "Stop Casting");
+                if (_sendDrops != null) _sendDrops.Text = L("丢帧 ", "Drops ") + "0";
+                _lastSendLog = "";
+                PollSenderLog();
+            }
+            if (_sendEvent != null) _sendEvent.Text = L(_sendEventZh, _sendEventEn);
+
+            _devicesDirty = true;
+            if (_sendMode) RebuildDeviceList();
+        }
+
+        private void RefreshDiscoveryFooter()
+        {
+            if (_footerStatus == null) return;
+            if (_udp == null) { _footerStatus.Text = L("局域网发现不可用", "LAN discovery unavailable"); return; }
+            if (_discoveryBound) _footerStatus.Text = L("局域网发现已开启 · UDP " + kDiscoveryPort, "LAN discovery enabled · UDP " + kDiscoveryPort);
+            else _footerStatus.Text = L("UDP " + kDiscoveryPort + " 已被占用 · 以客户端模式运行", "UDP " + kDiscoveryPort + " busy · running in client mode");
+        }
+
+        private void LoadQrImage()
+        {
+            try
+            {
+                using (Stream rs = Assembly.GetExecutingAssembly().GetManifestResourceStream("wechat_qr.jpg"))
+                {
+                    if (rs == null || _tipQrImage == null) return;
+                    BitmapImage bi = new BitmapImage();
+                    bi.BeginInit();
+                    bi.StreamSource = rs;
+                    bi.CacheOption = BitmapCacheOption.OnLoad;
+                    bi.EndInit();
+                    bi.Freeze();
+                    _tipQrImage.Source = bi;
+                }
+            }
+            catch { }
+        }
+
         private void BindElements()
         {
             _localChip = N<TextBlock>("LocalChip");
@@ -239,6 +495,21 @@ namespace DuoCastConsole
             _resHint = N<TextBlock>("ResHint"); _selectedInfo = N<TextBlock>("SelectedInfo"); _sendEvent = N<TextBlock>("SendEvent");
             _scanStatus = N<TextBlock>("ScanStatus"); _sendFps = N<TextBlock>("SendFps"); _sendRate = N<TextBlock>("SendRate");
             _sendDrops = N<TextBlock>("SendDrops"); _sendResText = N<TextBlock>("SendResText");
+
+            _hero = N<Grid>("Hero"); _mainContent = N<Grid>("MainContent"); _settingsPanel = N<Grid>("SettingsPanel");
+            _btnSettings = N<Button>("BtnSettings"); _btnSettingsBack = N<Button>("BtnSettingsBack");
+            _btnIssue = N<Button>("BtnIssue"); _btnDonate = N<Button>("BtnDonate");
+            _btnUpdateCheck = N<Button>("BtnUpdateCheck"); _btnUpdateInstall = N<Button>("BtnUpdateInstall");
+            _btnUpdateOpen = N<Button>("BtnUpdateOpen"); _btnUpdateNotes = N<Button>("BtnUpdateNotes");
+            _btnAboutRepo = N<Button>("BtnAboutRepo");
+            _langZh = N<RadioButton>("LangZh"); _langEn = N<RadioButton>("LangEn");
+            _donatePanel = N<Border>("DonatePanel"); _updateStatusBar = N<Border>("UpdateStatusBar");
+            _updateProgressTrack = N<Border>("UpdateProgressTrack"); _updateProgressFill = N<Border>("UpdateProgressFill");
+            _heartCanvas = N<Canvas>("HeartCanvas"); _tipQrImage = N<Image>("TipQrImage");
+            _settingsHeading = N<TextBlock>("SettingsHeading"); _settingsSubheading = N<TextBlock>("SettingsSubheading");
+            _updateBadge = N<TextBlock>("UpdateBadge"); _updateStatusGlyph = N<TextBlock>("UpdateStatusGlyph");
+            _updateStatus = N<TextBlock>("UpdateStatus"); _updateDetail = N<TextBlock>("UpdateDetail");
+            _donateChevron = N<TextBlock>("DonateChevron");
         }
 
         private void OpenGitHub()
@@ -281,6 +552,154 @@ namespace DuoCastConsole
                 _chkSendHdr.Checked += delegate { _sendHdrWanted = true; SavePrefs(); };
                 _chkSendHdr.Unchecked += delegate { _sendHdrWanted = false; SavePrefs(); };
             }
+            if (_btnSettings != null) _btnSettings.Click += delegate { OpenSettings(); };
+            if (_btnSettingsBack != null) _btnSettingsBack.Click += delegate { CloseSettings(); };
+            if (_btnIssue != null) _btnIssue.Click += delegate { OpenUrl(kIssuesUrl); };
+            if (_btnDonate != null) _btnDonate.Click += delegate { ToggleDonate(); };
+            if (_btnUpdateCheck != null) _btnUpdateCheck.Click += delegate { StartUpdateCheck(true); };
+            if (_btnUpdateInstall != null) _btnUpdateInstall.Click += delegate { StartUpdateDownload(); };
+            if (_btnUpdateNotes != null) _btnUpdateNotes.Click += delegate { if (_latestRelease != null) OpenUrl(_latestRelease.HtmlUrl); };
+            if (_btnUpdateOpen != null) _btnUpdateOpen.Click += delegate { ShowUpdateInFolder(); };
+            if (_btnAboutRepo != null) _btnAboutRepo.Click += delegate { OpenUrl(kGitHubUrl); };
+            if (_langZh != null) _langZh.Checked += delegate { SwitchLanguage("zh"); };
+            if (_langEn != null) _langEn.Checked += delegate { SwitchLanguage("en"); };
+        }
+
+        private void OpenUrl(string url)
+        {
+            try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
+            catch { }
+        }
+
+        private void OpenSettings()
+        {
+            if (_settingsOpen) return;
+            _settingsOpen = true;
+            if (_hero != null) _hero.Visibility = Visibility.Collapsed;
+            if (_mainContent != null) _mainContent.Visibility = Visibility.Collapsed;
+            if (_settingsPanel != null)
+            {
+                _settingsPanel.Visibility = Visibility.Visible;
+                AnimateIn(_settingsPanel, 10);
+            }
+            if (_updatePhase == UpdatePhase.Idle) StartUpdateCheck(false);
+            else RenderUpdateUi();
+        }
+
+        private void CloseSettings()
+        {
+            if (!_settingsOpen) return;
+            _settingsOpen = false;
+            if (_settingsPanel != null) _settingsPanel.Visibility = Visibility.Collapsed;
+            if (_hero != null) { _hero.Visibility = Visibility.Visible; AnimateIn(_hero, 6); }
+            if (_mainContent != null) { _mainContent.Visibility = Visibility.Visible; AnimateIn(_mainContent, 6); }
+        }
+
+        private void AnimateIn(UIElement el, double dy)
+        {
+            if (el == null) return;
+            el.Opacity = 0;
+            TranslateTransform tt = new TranslateTransform(0, dy);
+            el.RenderTransform = tt;
+            Duration dur = TimeSpan.FromMilliseconds(240);
+            DoubleAnimation fade = new DoubleAnimation(0, 1, dur);
+            DoubleAnimation slide = new DoubleAnimation(dy, 0, dur);
+            CubicEase ease = new CubicEase();
+            ease.EasingMode = EasingMode.EaseOut;
+            slide.EasingFunction = ease;
+            el.BeginAnimation(UIElement.OpacityProperty, fade);
+            tt.BeginAnimation(TranslateTransform.YProperty, slide);
+        }
+
+        private void SwitchLanguage(string lang)
+        {
+            if (_langSwitching) return;
+            if (_lang == lang) return;
+            _lang = lang;
+            SavePrefs();
+            ApplyLanguage();
+            if (_langEn != null && lang == "en") AnimatePop(_langEn);
+            if (_langZh != null && lang == "zh") AnimatePop(_langZh);
+        }
+
+        private void AnimatePop(FrameworkElement fe)
+        {
+            if (fe == null) return;
+            fe.RenderTransformOrigin = new Point(0.5, 0.5);
+            ScaleTransform st = new ScaleTransform(0.93, 0.93);
+            fe.RenderTransform = st;
+            BackEase ease = new BackEase();
+            ease.EasingMode = EasingMode.EaseOut;
+            ease.Amplitude = 0.45;
+            DoubleAnimation ax = new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(300));
+            DoubleAnimation ay = new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(300));
+            ax.EasingFunction = ease; ay.EasingFunction = ease;
+            st.BeginAnimation(ScaleTransform.ScaleXProperty, ax);
+            st.BeginAnimation(ScaleTransform.ScaleYProperty, ay);
+        }
+
+        private void ToggleDonate()
+        {
+            _donateOpen = !_donateOpen;
+            if (_donatePanel == null) return;
+            if (_donateOpen)
+            {
+                _donatePanel.Visibility = Visibility.Visible;
+                if (_donateChevron != null) _donateChevron.Text = "−";
+                _donatePanel.Opacity = 0;
+                ScaleTransform st = new ScaleTransform(0.94, 0.94);
+                _donatePanel.RenderTransform = st;
+                BackEase ease = new BackEase();
+                ease.EasingMode = EasingMode.EaseOut;
+                ease.Amplitude = 0.4;
+                DoubleAnimation fade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220));
+                DoubleAnimation sx = new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(340));
+                DoubleAnimation sy = new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(340));
+                sx.EasingFunction = ease; sy.EasingFunction = ease;
+                _donatePanel.BeginAnimation(UIElement.OpacityProperty, fade);
+                st.BeginAnimation(ScaleTransform.ScaleXProperty, sx);
+                st.BeginAnimation(ScaleTransform.ScaleYProperty, sy);
+                SpawnHearts();
+            }
+            else
+            {
+                _donatePanel.Visibility = Visibility.Collapsed;
+                if (_donateChevron != null) _donateChevron.Text = "+";
+            }
+        }
+
+        private void SpawnHearts()
+        {
+            if (_heartCanvas == null) return;
+            _heartCanvas.Children.Clear();
+            Random rnd = new Random();
+            for (int i = 0; i < 6; i++)
+            {
+                TextBlock heart = new TextBlock();
+                heart.Text = "\uEB51";
+                heart.FontFamily = new FontFamily("Segoe MDL2 Assets");
+                heart.FontSize = 11 + rnd.Next(0, 5);
+                heart.Foreground = BrushFrom(i % 2 == 0 ? "#68E391" : "#B7F5C9");
+                heart.Opacity = 0.95;
+                double startX = 74 + i * 17 + rnd.Next(-8, 9);
+                double startY = 82 + rnd.Next(-6, 7);
+                double dx = rnd.Next(-18, 19);
+                double dy = -(38 + rnd.Next(0, 26));
+                Canvas.SetLeft(heart, startX);
+                Canvas.SetTop(heart, startY);
+                _heartCanvas.Children.Add(heart);
+                TranslateTransform tt = new TranslateTransform();
+                heart.RenderTransform = tt;
+                DoubleAnimation ax = new DoubleAnimation(dx, TimeSpan.FromMilliseconds(900));
+                DoubleAnimation ay = new DoubleAnimation(dy, TimeSpan.FromMilliseconds(950));
+                DoubleAnimation fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(900));
+                fade.BeginTime = TimeSpan.FromMilliseconds(260);
+                CubicEase ease = new CubicEase(); ease.EasingMode = EasingMode.EaseOut;
+                ay.EasingFunction = ease; ax.EasingFunction = ease;
+                tt.BeginAnimation(TranslateTransform.XProperty, ax);
+                tt.BeginAnimation(TranslateTransform.YProperty, ay);
+                heart.BeginAnimation(UIElement.OpacityProperty, fade);
+            }
         }
 
         private string PrefsPath { get { return Path.Combine(_logDir, "console_prefs.txt"); } }
@@ -300,6 +719,7 @@ namespace DuoCastConsole
                         string v = line.Substring(eq + 1).Trim();
                         if (k == "hdrReceiver") _recvHdrWanted = (v == "1" || v.Equals("true", StringComparison.OrdinalIgnoreCase));
                         else if (k == "hdrSender") _sendHdrWanted = (v == "1" || v.Equals("true", StringComparison.OrdinalIgnoreCase));
+                        else if (k == "language" && (v == "en" || v == "zh")) _lang = v;
                     }
                 }
             }
@@ -313,6 +733,7 @@ namespace DuoCastConsole
             try
             {
                 File.WriteAllText(PrefsPath,
+                    "language=" + _lang + "\n" +
                     "hdrReceiver=" + (_recvHdrWanted ? "1" : "0") + "\n" +
                     "hdrSender=" + (_sendHdrWanted ? "1" : "0") + "\n");
             }
@@ -447,9 +868,9 @@ namespace DuoCastConsole
             _locIp.Text = _localIp;
             _locId.Text = _localId;
             _locModel.Text = _localModel;
-            _localChip.Text = "本机 · " + _localName;
-            _footerDevice.Text = string.Format("DuoCast 1.7 · {0}×{1}@{2}Hz", _localW, _localH, _localRefresh);
-            _resNative.Content = "原生";
+            _localChip.Text = L("本机 · ", "This PC · ") + _localName;
+            _footerDevice.Text = string.Format("DuoCast {0} · {1}×{2}@{3}Hz", kVersion, _localW, _localH, _localRefresh);
+            _resNative.Content = L("原生", "Native");
         }
 
         private static Brush BrushFrom(string hex)
@@ -471,9 +892,9 @@ namespace DuoCastConsole
                 RadioButton rb = new RadioButton();
                 if (seg != null) rb.Style = seg;
                 rb.GroupName = "MonitorGroup";
-                rb.Content = string.Format("{0} · {1}×{2}", i == 0 ? "主屏" : "屏 " + (i + 1), s.Bounds.Width, s.Bounds.Height);
+                rb.Content = string.Format("{0} · {1}×{2}", i == 0 ? L("主屏", "Main") : L("屏 ", "Display ") + (i + 1), s.Bounds.Width, s.Bounds.Height);
                 rb.Tag = i;
-                rb.IsChecked = (i == 0);
+                rb.IsChecked = (i == _selectedMonitor && _selectedMonitor < screens.Length);
                 rb.Checked += delegate(object sender, RoutedEventArgs e)
                 {
                     object tag = ((RadioButton)sender).Tag;
@@ -484,7 +905,7 @@ namespace DuoCastConsole
             if (screens.Length == 0)
             {
                 TextBlock tb = new TextBlock();
-                tb.Text = "未检测到显示器（将使用主屏）";
+                tb.Text = L("未检测到显示器（将使用主屏）", "No display detected (the primary display will be used)");
                 tb.FontSize = 12;
                 tb.Foreground = BrushFrom("#7D8598");
                 _monitorList.Children.Add(tb);
@@ -496,7 +917,7 @@ namespace DuoCastConsole
             int rw = _localW, rh = _localH;
             if (_res1080.IsChecked == true) { rw = 1920; rh = 1080; }
             else if (_res720.IsChecked == true) { rw = 1280; rh = 720; }
-            _resHint.Text = string.Format("输出 {0}×{1} · 主屏 {2}×{3} @ {4}Hz", rw, rh, _localW, _localH, _localRefresh);
+            _resHint.Text = string.Format(L("输出 {0}×{1} · 主屏 {2}×{3} @ {4}Hz", "Output {0}×{1} · Main {2}×{3} @ {4}Hz"), rw, rh, _localW, _localH, _localRefresh);
         }
 
         // ------------------------------------------------------------ mode switch
@@ -541,7 +962,7 @@ namespace DuoCastConsole
             }
             if (!File.Exists(_receiverExe))
             {
-                SetRecvEvent("缺少接收组件 DuoCastReceiver.exe，请重新获取完整客户端");
+                SetRecvEvent("缺少接收组件 DuoCastReceiver.exe，请重新获取完整客户端", "Missing receiver component DuoCastReceiver.exe. Please download the complete client again.");
                 return;
             }
             if (_sendProc != null) StopSender(true);
@@ -573,17 +994,19 @@ namespace DuoCastConsole
                         {
                             _recvProc = null;
                             _receiverConnected = false;
-                            ResetReceiverUi("接收服务已关闭", "点击下方按钮可重新启动接收");
+                            ResetReceiverUi("接收服务已关闭", "Receiver service closed", "点击下方按钮可重新启动接收", "Click the button below to start receiving again");
                         }));
                     }
                     catch { }
                 };
                 _recvProc.Start();
-                SetRecvEvent("接收服务已就绪，等待 Mac 发起投屏…");
+                SetRecvEvent("接收服务已就绪，等待 Mac 发起投屏…", "Receiver ready — waiting for a Mac to cast…");
                 _btnRecv.Style = (Style)_win.FindResource("StopBtn");
-                _btnRecv.Content = "停止接收";
-                _recvStatus.Text = "等待 Mac 连接…";
-                _recvSub.Text = _recvFullscreen ? string.Format("将在显示器 {0} 全屏显示 · 等待 Mac 发起投屏", _selectedMonitor + 1) : "保持 DuoCast 打开 · Mac 连接后弹出可缩放窗口";
+                _btnRecv.Content = L("停止接收", "Stop Receiving");
+                _recvStatus.Text = L("等待 Mac 连接…", "Waiting for Mac…");
+                _recvSub.Text = _recvFullscreen
+                    ? string.Format(L("将在显示器 {0} 全屏显示 · 等待 Mac 发起投屏", "Will show full screen on display {0} · waiting for Mac"), _selectedMonitor + 1)
+                    : L("保持 DuoCast 打开 · Mac 连接后弹出可缩放窗口", "Keep DuoCast open · a resizable window opens when the Mac connects");
                 _recvStatRes.Text = "—"; _recvStatFps.Text = "—"; _recvStatRate.Text = "—";
                 _recvGlyph.Foreground = BrushFrom("#64D2FF");
                 _busyFlag = false;
@@ -592,17 +1015,17 @@ namespace DuoCastConsole
             catch (Exception ex)
             {
                 _recvProc = null;
-                SetRecvEvent("启动失败：" + ex.Message);
+                SetRecvEvent("启动失败：" + ex.Message, "Failed to start: " + ex.Message);
             }
         }
 
-        private void ResetReceiverUi(string status, string sub)
+        private void ResetReceiverUi(string statusZh, string statusEn, string subZh, string subEn)
         {
-            _recvStatus.Text = status;
-            _recvSub.Text = sub;
+            _recvStatus.Text = L(statusZh, statusEn);
+            _recvSub.Text = L(subZh, subEn);
             _recvStatRes.Text = "—"; _recvStatFps.Text = "—"; _recvStatRate.Text = "—";
             _btnRecv.Style = (Style)_win.FindResource("PrimaryBtn");
-            _btnRecv.Content = "启动接收";
+            _btnRecv.Content = L("启动接收", "Start Receiving");
             _recvGlyph.Foreground = BrushFrom("#5AB2FF");
             _receiverConnected = false;
             _busyFlag = false;
@@ -619,13 +1042,14 @@ namespace DuoCastConsole
             try { p.WaitForExit(500); } catch { }
             _stoppingRecv = false;
             _receiverConnected = false;
-            ResetReceiverUi("接收未启动", "点击下方按钮，开始等待 Mac 连接");
-            if (userInitiated) SetRecvEvent("已停止接收，可随时重新启动");
+            ResetReceiverUi("接收未启动", "Receiver not started", "点击下方按钮，开始等待 Mac 连接", "Click the button below to start waiting for a Mac");
+            if (userInitiated) SetRecvEvent("已停止接收，可随时重新启动", "Receiver stopped. You can start it again anytime.");
         }
 
-        private void SetRecvEvent(string text)
+        private void SetRecvEvent(string zh, string en)
         {
-            if (_recvEvent != null) _recvEvent.Text = text;
+            _recvEventZh = zh; _recvEventEn = en;
+            if (_recvEvent != null) _recvEvent.Text = L(zh, en);
         }
 
         private void ToggleSender()
@@ -638,12 +1062,12 @@ namespace DuoCastConsole
             DeviceInfo dev = GetSelectedDevice();
             if (dev == null)
             {
-                SetSendEvent("请先在上方选择一台 Mac");
+                SetSendEvent("请先在上方选择一台 Mac", "Pick a Mac from the list above first");
                 return;
             }
             if (!File.Exists(_senderExe))
             {
-                SetSendEvent("缺少发送组件 DuoCastSender.exe，请重新获取完整客户端");
+                SetSendEvent("缺少发送组件 DuoCastSender.exe，请重新获取完整客户端", "Missing sender component DuoCastSender.exe. Please download the complete client again.");
                 return;
             }
             if (_recvProc != null) StopReceiver(true);
@@ -684,7 +1108,7 @@ namespace DuoCastConsole
                         {
                             _sendProc = null;
                             _busyFlag = false;
-                            ResetSenderUi("发送端已退出，请查看运行日志");
+                            ResetSenderUi("发送端已退出，请查看运行日志", "Sender exited. Check the log for details.");
                         }));
                     }
                     catch { }
@@ -692,28 +1116,28 @@ namespace DuoCastConsole
                 _sendProc.Start();
                 try { _sendProc.BeginOutputReadLine(); _sendProc.BeginErrorReadLine(); } catch { }
                 _btnSend.Style = (Style)_win.FindResource("StopBtn");
-                _btnSend.Content = "停止投屏";
+                _btnSend.Content = L("停止投屏", "Stop Casting");
                 _sendStats.Visibility = Visibility.Visible;
-                _sendFps.Text = "— fps"; _sendRate.Text = "— Mbps"; _sendDrops.Text = "丢帧 0";
+                _sendFps.Text = "— fps"; _sendRate.Text = "— Mbps"; _sendDrops.Text = L("丢帧 0", "Drops 0");
                 _sendResText.Text = string.Format("{0}×{1}@{2}", rw, rh, fps);
                 _sendFps.Foreground = BrushFrom("#30D158");
-                SetSendEvent("正在连接 " + dev.Name + "…");
+                SetSendEvent("正在连接 " + dev.Name + "…", "Connecting to " + dev.Name + "…");
                 _busyFlag = true;
                 if (_chkSendHdr != null) _chkSendHdr.IsEnabled = false;
             }
             catch (Exception ex)
             {
                 _sendProc = null;
-                SetSendEvent("启动失败：" + ex.Message);
+                SetSendEvent("启动失败：" + ex.Message, "Failed to start: " + ex.Message);
             }
         }
 
-        private void ResetSenderUi(string ev)
+        private void ResetSenderUi(string evZh, string evEn)
         {
             _btnSend.Style = (Style)_win.FindResource("PrimaryBtn");
-            _btnSend.Content = "开始投屏";
+            _btnSend.Content = L("开始投屏", "Start Casting");
             _sendStats.Visibility = Visibility.Collapsed;
-            if (ev != null) SetSendEvent(ev);
+            if (evZh != null) SetSendEvent(evZh, evEn);
             _busyFlag = false;
             if (_chkSendHdr != null) _chkSendHdr.IsEnabled = true;
         }
@@ -727,12 +1151,14 @@ namespace DuoCastConsole
             try { if (!p.HasExited) p.Kill(); } catch { }
             try { p.WaitForExit(500); } catch { }
             _stoppingSend = false;
-            ResetSenderUi(userInitiated ? "已停止投屏" : "发送端已退出，请查看运行日志");
+            ResetSenderUi(userInitiated ? "已停止投屏" : "发送端已退出，请查看运行日志",
+                          userInitiated ? "Casting stopped" : "Sender exited. Check the log for details.");
         }
 
-        private void SetSendEvent(string text)
+        private void SetSendEvent(string zh, string en)
         {
-            if (_sendEvent != null) _sendEvent.Text = text;
+            _sendEventZh = zh; _sendEventEn = en;
+            if (_sendEvent != null) _sendEvent.Text = L(zh, en);
         }
 
         // ------------------------------------------------------------ discovery
@@ -747,7 +1173,7 @@ namespace DuoCastConsole
             int w = _localW, h = _localH;
             StringBuilder sb = new StringBuilder();
             sb.Append("{");
-            sb.Append("\"v\":1,\"app\":\"DuoCast Windows\",\"ver\":\"1.7\",");
+            sb.Append("\"v\":1,\"app\":\"DuoCast Windows\",\"ver\":\"" + kVersion + "\",");
             sb.Append("\"id\":\"").Append(JsonEsc(_localId)).Append("\",");
             sb.Append("\"name\":\"").Append(JsonEsc(_localName)).Append("\",");
             sb.Append("\"model\":\"").Append(JsonEsc(_localModel)).Append("\",");
@@ -791,15 +1217,11 @@ namespace DuoCastConsole
             {
                 _udp = null;
                 _discoveryBound = false;
-                if (_footerStatus != null) _footerStatus.Text = "局域网发现不可用：" + ex.Message;
+                if (_footerStatus != null) _footerStatus.Text = L("局域网发现不可用：", "LAN discovery unavailable: ") + ex.Message;
                 return;
             }
             _localGpu = GetGpuName();
-            if (_footerStatus != null)
-            {
-                if (_discoveryBound) _footerStatus.Text = "局域网发现已开启 · UDP " + kDiscoveryPort;
-                else _footerStatus.Text = "UDP " + kDiscoveryPort + " 已被占用 · 以客户端模式运行";
-            }
+            RefreshDiscoveryFooter();
             _recvThread = new Thread(DiscoveryReceiveLoop);
             _recvThread.IsBackground = true;
             _recvThread.Start();
@@ -1008,11 +1430,12 @@ namespace DuoCastConsole
 
         private string FormatSelectedInfo(DeviceInfo d)
         {
-            if (d == null) return "尚未选择 Mac";
+            if (d == null) return L("尚未选择 Mac", "No Mac selected");
             string spec = d.Width > 0
                 ? string.Format("{0}×{1}", d.Width, d.Height) + (d.Refresh > 0 ? "@" + d.Refresh + "Hz" : "")
                 : "Mac";
-            return string.Format("已选择：{0} · {1} · {2}{3}", d.Name, d.Ip, spec, d.Hdr ? " · 支持 HDR10" : "");
+            return string.Format(L("已选择：{0} · {1} · {2}{3}", "Selected: {0} · {1} · {2}{3}"),
+                d.Name, d.Ip, spec, d.Hdr ? L(" · 支持 HDR10", " · HDR10 ready") : "");
         }
 
         private void RebuildDeviceList()
@@ -1023,13 +1446,13 @@ namespace DuoCastConsole
             if (list.Count == 0)
             {
                 _emptyDevices.Visibility = Visibility.Visible;
-                _scanStatus.Text = "正在搜索同一局域网内的 Mac…";
+                _scanStatus.Text = L("正在搜索同一局域网内的 Mac…", "Searching for Macs on the same LAN…");
                 _scanDot.Fill = BrushFrom("#3DDC84");
-                _selectedInfo.Text = "尚未选择 Mac";
+                _selectedInfo.Text = L("尚未选择 Mac", "No Mac selected");
                 return;
             }
             _emptyDevices.Visibility = Visibility.Collapsed;
-            _scanStatus.Text = string.Format("发现 {0} 台可投屏设备 · 同一 Wi-Fi 下自动刷新", list.Count);
+            _scanStatus.Text = string.Format(L("发现 {0} 台可投屏设备 · 同一 Wi-Fi 下自动刷新", "{0} castable device(s) found · auto-refreshing on the same Wi-Fi"), list.Count);
             _scanDot.Fill = BrushFrom("#3DDC84");
 
             foreach (DeviceInfo dev in list)
@@ -1112,7 +1535,7 @@ namespace DuoCastConsole
                     Border busyBadge = new Border();
                     busyBadge.Background = BrushFrom("#332612"); busyBadge.CornerRadius = new CornerRadius(7);
                     busyBadge.Padding = new Thickness(8, 3, 8, 3); busyBadge.Margin = new Thickness(0, 0, 6, 0);
-                    busyBadge.Child = new TextBlock { Text = "使用中", FontSize = 10.5, Foreground = BrushFrom("#FFC266") };
+                    busyBadge.Child = new TextBlock { Text = L("使用中", "In use"), FontSize = 10.5, Foreground = BrushFrom("#FFC266") };
                     right.Children.Add(busyBadge);
                 }
                 Border badge = new Border();
@@ -1121,7 +1544,7 @@ namespace DuoCastConsole
                 badge.BorderThickness = new Thickness(1);
                 badge.CornerRadius = new CornerRadius(7);
                 badge.Padding = new Thickness(8, 3, 8, 3);
-                badge.Child = new TextBlock { Text = sel ? "已选择" : "在线", FontSize = 10.5, FontWeight = sel ? FontWeights.SemiBold : FontWeights.Normal, Foreground = BrushFrom(sel ? "#8CC8FF" : "#7FD99C") };
+                badge.Child = new TextBlock { Text = sel ? L("已选择", "Selected") : L("在线", "Online"), FontSize = 10.5, FontWeight = sel ? FontWeights.SemiBold : FontWeights.Normal, Foreground = BrushFrom(sel ? "#8CC8FF" : "#7FD99C") };
                 right.Children.Add(badge);
                 Grid.SetColumn(right, 3);
                 g.Children.Add(right);
@@ -1188,16 +1611,22 @@ namespace DuoCastConsole
             bool hdrToSdr = conn && lastCfgIdx >= 0 && hsdrIdx > lastCfgIdx && hsdrIdx > h10Idx;
             if (conn)
             {
-                _recvStatus.Text = hdr10Out ? "正在接收 HDR10 画面" : (hdrToSdr ? "正在接收 HDR 画面 · SDR 色调映射" : "正在接收 Mac 画面");
-                _recvSub.Text = (hdrToSdr ? "开启 Windows HDR 并勾选「HDR10 显示」可还原本色 · 按 Esc 退出"
-                                          : (hdr10Out ? "HDR10 · 10-bit BT.2020/PQ 原生显示 · 按 Esc 退出"
-                                                      : "连接稳定 · 关闭窗口或按 Esc 可退出接收"));
+                _recvStatus.Text = hdr10Out
+                    ? L("正在接收 HDR10 画面", "Receiving HDR10")
+                    : (hdrToSdr ? L("正在接收 HDR 画面 · SDR 色调映射", "Receiving HDR · tone-mapped to SDR") : L("正在接收 Mac 画面", "Receiving Mac screen"));
+                _recvSub.Text = hdrToSdr
+                    ? L("开启 Windows HDR 并勾选「HDR10 显示」可还原本色 · 按 Esc 退出", "Enable Windows HDR and tick “HDR10 display” for true colors · press Esc to exit")
+                    : (hdr10Out
+                        ? L("HDR10 · 10-bit BT.2020/PQ 原生显示 · 按 Esc 退出", "HDR10 · 10-bit BT.2020/PQ native output · press Esc to exit")
+                        : L("连接稳定 · 关闭窗口或按 Esc 可退出接收", "Connection stable · close the window or press Esc to exit"));
                 _recvGlyph.Foreground = BrushFrom("#3DDC84");
             }
             else
             {
-                _recvStatus.Text = "等待 Mac 连接…";
-                _recvSub.Text = _recvFullscreen ? string.Format("将在显示器 {0} 全屏显示 · 等待 Mac 发起投屏", _selectedMonitor + 1) : "保持 DuoCast 打开 · Mac 连接后弹出可缩放窗口";
+                _recvStatus.Text = L("等待 Mac 连接…", "Waiting for Mac…");
+                _recvSub.Text = _recvFullscreen
+                    ? string.Format(L("将在显示器 {0} 全屏显示 · 等待 Mac 发起投屏", "Will show full screen on display {0} · waiting for Mac"), _selectedMonitor + 1)
+                    : L("保持 DuoCast 打开 · Mac 连接后弹出可缩放窗口", "Keep DuoCast open · a resizable window opens when the Mac connects");
             }
 
             Match mcfg = Regex.Match(log, @"(\d{3,5})\s*x\s*(\d{3,5})\s*@\s*(\d+)");
@@ -1222,19 +1651,615 @@ namespace DuoCastConsole
 
             bool senderHdr = log.IndexOf("HEVC Main10 HDR10", StringComparison.Ordinal) >= 0 || log.IndexOf("HDR10/PQ", StringComparison.Ordinal) >= 0;
             if (log.IndexOf("UDP 视频通道已建立", StringComparison.Ordinal) >= 0)
-                SetSendEvent(senderHdr ? "已连接 · 正在发送 HDR10 画面" : "已连接 · 正在发送画面");
+                SetSendEvent(senderHdr ? "已连接 · 正在发送 HDR10 画面" : "已连接 · 正在发送画面", senderHdr ? "Connected · streaming HDR10" : "Connected · streaming now");
             else if (log.IndexOf("DCC1 sent", StringComparison.Ordinal) >= 0)
-                SetSendEvent(senderHdr ? "已连接 · 正在发送 HDR10 画面" : "已连接 · 正在发送画面");
+                SetSendEvent(senderHdr ? "已连接 · 正在发送 HDR10 画面" : "已连接 · 正在发送画面", senderHdr ? "Connected · streaming HDR10" : "Connected · streaming now");
             else if (log.IndexOf("TCP 连接失败", StringComparison.Ordinal) >= 0 || log.IndexOf("connect failed", StringComparison.OrdinalIgnoreCase) >= 0)
-                SetSendEvent("连接失败：请确认 Mac 端已启动接收");
+                SetSendEvent("连接失败：请确认 Mac 端已启动接收", "Connection failed: make sure the Mac is receiving");
 
             Match m = Regex.Match(log, @"stat:.*?fps=(\d+).*?mbps=([\d.]+).*?drops=(\d+)");
             if (m.Success)
             {
                 _sendFps.Text = m.Groups[1].Value + " fps";
                 _sendRate.Text = m.Groups[2].Value + " Mbps";
-                _sendDrops.Text = "丢帧 " + m.Groups[3].Value;
+                _sendDrops.Text = L("丢帧 " + m.Groups[3].Value, "Drops " + m.Groups[3].Value);
             }
+        }
+
+        // ------------------------------------------------------------ settings: updates
+        private void InitSettingsUi()
+        {
+            try { ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; } catch { }
+            RenderUpdateUi();
+        }
+
+        private string CurrentVersion
+        {
+            get
+            {
+                string ov = Environment.GetEnvironmentVariable("DUOCAST_VERSION_OVERRIDE");
+                if (!string.IsNullOrEmpty(ov))
+                {
+                    ov = ov.Trim().TrimStart('v', 'V');
+                    if (ov.Length > 0) return ov;
+                }
+                return kVersion;
+            }
+        }
+
+        private static int[] ParseVersion(string v)
+        {
+            string[] parts = (v ?? "0").Trim().TrimStart('v', 'V').Split('.');
+            int[] nums = new int[parts.Length];
+            for (int i = 0; i < parts.Length; i++)
+            {
+                int n = 0;
+                string digits = Regex.Match(parts[i], @"^\d+").Value;
+                if (digits.Length > 0) int.TryParse(digits, out n);
+                nums[i] = n;
+            }
+            return nums;
+        }
+
+        private static int CompareVersion(string a, string b)
+        {
+            int[] pa = ParseVersion(a), pb = ParseVersion(b);
+            int n = Math.Max(pa.Length, pb.Length);
+            for (int i = 0; i < n; i++)
+            {
+                int x = i < pa.Length ? pa[i] : 0;
+                int y = i < pb.Length ? pb[i] : 0;
+                if (x != y) return x.CompareTo(y);
+            }
+            return 0;
+        }
+
+        private ReleaseInfo FetchLatestRelease()
+        {
+            HttpWebRequest req = (HttpWebRequest)WebRequest.Create(kLatestReleaseApi);
+            req.UserAgent = "DuoCast/" + kVersion + " (Windows)";
+            req.Accept = "application/vnd.github+json";
+            req.Timeout = 15000;
+            req.ReadWriteTimeout = 15000;
+            req.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
+            string json;
+            using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+            using (StreamReader sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                json = sr.ReadToEnd();
+
+            Match mt = Regex.Match(json, "\"tag_name\"\\s*:\\s*\"([^\"]+)\"");
+            if (!mt.Success) throw new Exception("invalid GitHub release response");
+            ReleaseInfo rel = new ReleaseInfo();
+            rel.Tag = Regex.Unescape(mt.Groups[1].Value);
+            rel.Version = rel.Tag.Trim().TrimStart('v', 'V');
+            Match mh = Regex.Match(json, "\"html_url\"\\s*:\\s*\"([^\"]+)\"");
+            if (mh.Success) rel.HtmlUrl = Regex.Unescape(mh.Groups[1].Value);
+            Match mb = Regex.Match(json, "\"body\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"");
+            if (mb.Success)
+            {
+                string notes = RegeXUnescapeSafe(mb.Groups[1].Value);
+                notes = notes.Replace("\r\n", "\n").Replace("\r", "\n");
+                notes = Regex.Replace(notes, "[#*`>]", "");
+                notes = Regex.Replace(notes, @"\s+", " ").Trim();
+                rel.Notes = notes;
+            }
+            foreach (Match mu in Regex.Matches(json, "\"browser_download_url\"\\s*:\\s*\"([^\"]+)\""))
+            {
+                string url = Regex.Unescape(mu.Groups[1].Value);
+                if (url.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && url.IndexOf("windows", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    rel.AssetUrl = url;
+                    int slash = url.LastIndexOf('/');
+                    rel.AssetName = slash >= 0 ? url.Substring(slash + 1) : url;
+                    break;
+                }
+            }
+            return rel;
+        }
+
+        private static string RegeXUnescapeSafe(string raw)
+        {
+            try { return Regex.Unescape(raw); } catch { return raw; }
+        }
+
+        private void StartUpdateCheck(bool userInitiated)
+        {
+            if (_updateRunning) return;
+            _updateRunning = true;
+            _updatePhase = UpdatePhase.Checking;
+            _updateDetailZh = ""; _updateDetailEn = "";
+            RenderUpdateUi();
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                ReleaseInfo rel = null;
+                string errZh = "", errEn = "";
+                try { rel = FetchLatestRelease(); }
+                catch (Exception ex)
+                {
+                    errZh = "检查更新失败：" + ex.Message;
+                    errEn = "Update check failed: " + ex.Message;
+                }
+                try
+                {
+                    _win.Dispatcher.BeginInvoke(new Action(delegate
+                    {
+                        _updateRunning = false;
+                        if (rel == null)
+                        {
+                            _latestRelease = null;
+                            _updatePhase = UpdatePhase.Error;
+                            _updateMsgZh = errZh;
+                            _updateMsgEn = errEn;
+                            RenderUpdateUi();
+                            return;
+                        }
+                        if (string.IsNullOrEmpty(rel.AssetUrl) && CompareVersion(rel.Version, CurrentVersion) > 0)
+                        {
+                            _latestRelease = null;
+                            _updatePhase = UpdatePhase.Error;
+                            _updateMsgZh = "最新版本没有提供 Windows 安装包";
+                            _updateMsgEn = "The latest release does not include a Windows package";
+                            RenderUpdateUi();
+                            return;
+                        }
+                        _latestRelease = rel;
+                        string cur = CurrentVersion;
+                        if (CompareVersion(rel.Version, cur) > 0)
+                        {
+                            _updatePhase = UpdatePhase.Available;
+                        }
+                        else
+                        {
+                            _updatePhase = UpdatePhase.UpToDate;
+                        }
+                        RenderUpdateUi();
+                    }));
+                }
+                catch { }
+            });
+        }
+
+        private void RenderUpdateUi()
+        {
+            if (_updateStatus == null || _updateStatusBar == null || _updateBadge == null) return;
+            string cur = CurrentVersion;
+            _updateBadge.Text = "v" + cur;
+
+            bool canInstall = _latestRelease != null && !string.IsNullOrEmpty(_latestRelease.AssetUrl)
+                && CompareVersion(_latestRelease.Version, cur) > 0
+                && (_updatePhase == UpdatePhase.Available || _updatePhase == UpdatePhase.Error);
+
+            if (_btnUpdateCheck != null)
+            {
+                bool busy = _updatePhase == UpdatePhase.Checking || _updatePhase == UpdatePhase.Downloading
+                    || _updatePhase == UpdatePhase.Extracting || _updatePhase == UpdatePhase.Installing;
+                _btnUpdateCheck.IsEnabled = !busy;
+                _btnUpdateCheck.Content = _updatePhase == UpdatePhase.Checking
+                    ? L("检查中…", "Checking…")
+                    : L("检查更新", "Check for Updates");
+            }
+            if (_btnUpdateInstall != null)
+            {
+                _btnUpdateInstall.Visibility = canInstall ? Visibility.Visible : Visibility.Collapsed;
+                if (canInstall)
+                    _btnUpdateInstall.Content = L("下载并安装 v" + _latestRelease.Version, "Download & Install v" + _latestRelease.Version);
+            }
+            if (_btnUpdateOpen != null) _btnUpdateOpen.Visibility = _updatePhase == UpdatePhase.ManualInstall ? Visibility.Visible : Visibility.Collapsed;
+            if (_btnUpdateNotes != null)
+            {
+                bool showNotes = _latestRelease != null && !string.IsNullOrEmpty(_latestRelease.HtmlUrl)
+                    && (_updatePhase == UpdatePhase.Available || _updatePhase == UpdatePhase.UpToDate
+                        || (_updatePhase == UpdatePhase.Error && CompareVersion(_latestRelease.Version, cur) > 0));
+                _btnUpdateNotes.Visibility = showNotes ? Visibility.Visible : Visibility.Collapsed;
+            }
+            bool showProgress = _updatePhase == UpdatePhase.Downloading || _updatePhase == UpdatePhase.Extracting || _updatePhase == UpdatePhase.Installing;
+            if (_updateProgressTrack != null)
+            {
+                _updateProgressTrack.Visibility = showProgress ? Visibility.Visible : Visibility.Collapsed;
+                double tw = _updateProgressTrack.ActualWidth > 0 ? _updateProgressTrack.ActualWidth : 330;
+                double pct = _updatePhase == UpdatePhase.Downloading ? _updatePercent : 100;
+                if (pct < 0) pct = 0; if (pct > 100) pct = 100;
+                if (_updateProgressFill != null)
+                {
+                    _updateProgressFill.Width = Math.Max(0, tw * pct / 100.0);
+                    _updateProgressFill.Visibility = showProgress ? Visibility.Visible : Visibility.Collapsed;
+                }
+            }
+
+            string bg = "#0D1828", border = "#1E3A5C", glyphColor = "#64C8FF", textColor = "#BFD7F5";
+            string glyph = "\uE895";
+            string textZh = "打开设置后会自动检查更新", textEn = "Updates are checked automatically when Settings opens";
+            string ver = _latestRelease != null ? _latestRelease.Version : "";
+
+            switch (_updatePhase)
+            {
+                case UpdatePhase.Checking:
+                    glyph = "\uE895";
+                    textZh = "正在检查 GitHub Releases…"; textEn = "Checking GitHub Releases…";
+                    break;
+                case UpdatePhase.UpToDate:
+                    bg = "#10231B"; border = "#1F4A34"; glyphColor = "#37D67A"; textColor = "#7FE0A4"; glyph = "\uE73E";
+                    textZh = "已是最新版本（v" + cur + "）"; textEn = "You're up to date (v" + cur + ")";
+                    break;
+                case UpdatePhase.Available:
+                    bg = "#0D1B2E"; border = "#24568C"; glyphColor = "#64C8FF"; textColor = "#8CC8FF"; glyph = "\uE896";
+                    textZh = "发现新版本 v" + ver + "，可直接下载安装。"; textEn = "Version v" + ver + " is available. Download and install it here.";
+                    break;
+                case UpdatePhase.Downloading:
+                    glyph = "\uE896";
+                    textZh = "正在下载 v" + ver + "… " + _updatePercent + "%"; textEn = "Downloading v" + ver + "… " + _updatePercent + "%";
+                    break;
+                case UpdatePhase.Extracting:
+                    glyph = "\uE895";
+                    textZh = "正在解压并校验更新包…"; textEn = "Extracting and verifying the update package…";
+                    break;
+                case UpdatePhase.Installing:
+                    glyph = "\uE895";
+                    textZh = "正在替换并重启 DuoCast…"; textEn = "Replacing DuoCast and restarting…";
+                    break;
+                case UpdatePhase.ManualInstall:
+                    bg = "#10231B"; border = "#1F4A34"; glyphColor = "#37D67A"; textColor = "#7FE0A4"; glyph = "\uE73E";
+                    textZh = "v" + ver + " 更新包已保存"; textEn = "Update v" + ver + " saved";
+                    break;
+                case UpdatePhase.Error:
+                    bg = "#2B1518"; border = "#6E3340"; glyphColor = "#FF8A8A"; textColor = "#FFB3B3"; glyph = "\uE783";
+                    textZh = _updateMsgZh; textEn = _updateMsgEn;
+                    break;
+            }
+            _updateStatusBar.Background = BrushFrom(bg);
+            _updateStatusBar.BorderBrush = BrushFrom(border);
+            _updateStatusGlyph.Text = glyph;
+            _updateStatusGlyph.Foreground = BrushFrom(glyphColor);
+            _updateStatus.Foreground = BrushFrom(textColor);
+            _updateStatus.Text = L(textZh, textEn);
+
+            if (_updateDetail != null)
+            {
+                string detailZh = _updateDetailZh, detailEn = _updateDetailEn;
+                if (_updatePhase == UpdatePhase.ManualInstall) { detailZh = _savedUpdatePath; detailEn = _savedUpdatePath; }
+                bool showDetail = !string.IsNullOrEmpty(detailZh) && (_updatePhase == UpdatePhase.ManualInstall);
+                _updateDetail.Visibility = showDetail ? Visibility.Visible : Visibility.Collapsed;
+                _updateDetail.Text = showDetail ? L(detailZh, detailEn) : "";
+            }
+        }
+
+        private void FailUpdate(string zhPrefix, string enPrefix, Exception ex)
+        {
+            _updateRunning = false;
+            _updatePhase = UpdatePhase.Error;
+            _updateMsgZh = zhPrefix + (ex == null ? "" : ex.Message);
+            _updateMsgEn = enPrefix + (ex == null ? "" : ex.Message);
+            RenderUpdateUi();
+        }
+
+        private void StartUpdateDownload()
+        {
+            if (_updateRunning || _latestRelease == null || string.IsNullOrEmpty(_latestRelease.AssetUrl)) return;
+            _updateRunning = true;
+            _updatePercent = 0; _updateProgress = 0;
+            _updatePhase = UpdatePhase.Downloading;
+            RenderUpdateUi();
+
+            string stage = Path.Combine(Path.GetTempPath(), "DuoCastUpdate_" + Process.GetCurrentProcess().Id + "_" + DateTime.Now.ToString("HHmmss"));
+            string zip;
+            try
+            {
+                if (Directory.Exists(stage)) Directory.Delete(stage, true);
+                Directory.CreateDirectory(stage);
+                zip = Path.Combine(stage, string.IsNullOrEmpty(_latestRelease.AssetName)
+                    ? ("DuoCast-v" + _latestRelease.Version + "-Windows.zip") : _latestRelease.AssetName);
+            }
+            catch (Exception ex)
+            {
+                FailUpdate("无法创建临时目录：", "Could not create the temporary folder: ", ex);
+                return;
+            }
+
+            string assetUrl = _latestRelease.AssetUrl;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string err = null;
+                try
+                {
+                    DownloadUpdateWithFallback(assetUrl, zip, delegate(int pct)
+                    {
+                        _updatePercent = pct;
+                        _updateProgress = pct;
+                        try { _win.Dispatcher.BeginInvoke(new Action(delegate { RenderUpdateUi(); })); } catch { }
+                    });
+                }
+                catch (Exception ex) { err = ex.Message; }
+                if (err != null)
+                {
+                    try { if (Directory.Exists(stage)) Directory.Delete(stage, true); } catch { }
+                    try
+                    {
+                        _win.Dispatcher.BeginInvoke(new Action(delegate
+                        {
+                            FailUpdate("下载更新失败：", "Update download failed: ", new Exception(err));
+                        }));
+                    }
+                    catch { }
+                    return;
+                }
+                try
+                {
+                    _win.Dispatcher.BeginInvoke(new Action(delegate
+                    {
+                        _updatePercent = 100; _updateProgress = 100;
+                        _updatePhase = UpdatePhase.Extracting;
+                        RenderUpdateUi();
+                        ThreadPool.QueueUserWorkItem(delegate { ExtractAndInstall(zip, stage); });
+                    }));
+                }
+                catch { }
+            });
+        }
+
+        // 更新包下载：优先官方 GitHub 直连，失败后自动切换国内可用的加速镜像。
+        // 使用手动重定向 + 超时控制，避免 .NET WebClient 在 GitHub 不通时无限卡在 0%。
+        private static readonly string[] kUpdateMirrors = new string[]
+        {
+            "https://gh-proxy.com/",
+            "https://gh-proxy.org/",
+            "https://ghfast.top/",
+            "https://ghproxy.net/"
+        };
+
+        private static IPEndPoint ForceIPv4Bind(ServicePoint servicePoint, IPEndPoint remoteEndPoint, int retryCount)
+        {
+            if (remoteEndPoint != null && remoteEndPoint.Address != null
+                && remoteEndPoint.Address.AddressFamily == AddressFamily.InterNetworkV6)
+                return new IPEndPoint(IPAddress.IPv6Any, 0);
+            return new IPEndPoint(IPAddress.Any, 0);
+        }
+
+        private static void DownloadUpdateWithFallback(string assetUrl, string destFile, Action<int> report)
+        {
+            List<string> candidates = new List<string>();
+            candidates.Add(assetUrl);
+            for (int i = 0; i < kUpdateMirrors.Length; i++) candidates.Add(kUpdateMirrors[i] + assetUrl);
+            Exception last = null;
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                try
+                {
+                    try { if (File.Exists(destFile)) File.Delete(destFile); } catch { }
+                    TryDownloadUrl(candidates[i], destFile, report);
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    last = ex;
+                    try { if (File.Exists(destFile)) File.Delete(destFile); } catch { }
+                }
+            }
+            throw new Exception(last != null ? last.Message : "Download failed");
+        }
+
+        private static void TryDownloadUrl(string url, string destFile, Action<int> report)
+        {
+            Uri current = new Uri(url);
+            for (int hop = 0; hop < 8; hop++)
+            {
+                HttpWebRequest req = (HttpWebRequest)WebRequest.Create(current);
+                req.UserAgent = "DuoCast/" + kVersion;
+                req.Timeout = 7000;
+                req.ReadWriteTimeout = 12000;
+                req.AllowAutoRedirect = false;
+                req.AutomaticDecompression = DecompressionMethods.None;
+                try { req.ServicePoint.BindIPEndPointDelegate = new BindIPEndPoint(ForceIPv4Bind); } catch { }
+                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                {
+                    int code = (int)resp.StatusCode;
+                    if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308)
+                    {
+                        string loc = resp.Headers["Location"];
+                        if (string.IsNullOrEmpty(loc)) throw new WebException("Redirect without Location header");
+                        current = new Uri(current, loc);
+                        continue;
+                    }
+                    if (code != 200) throw new WebException("HTTP " + code);
+                    long total = resp.ContentLength;
+                    long received = 0;
+                    int lastPct = -1;
+                    Stopwatch sw = Stopwatch.StartNew();
+                    using (Stream s = resp.GetResponseStream())
+                    using (FileStream fs = new FileStream(destFile, FileMode.Create, FileAccess.Write, FileShare.None))
+                    {
+                        byte[] buf = new byte[32768];
+                        int n;
+                        while ((n = s.Read(buf, 0, buf.Length)) > 0)
+                        {
+                            fs.Write(buf, 0, n);
+                            received += n;
+                            int pct = total > 0 ? (int)Math.Min(100, received * 100 / total) : 0;
+                            if (pct != lastPct && (pct == 100 || sw.ElapsedMilliseconds >= 90))
+                            {
+                                lastPct = pct;
+                                sw.Restart();
+                                if (report != null) report(pct);
+                            }
+                        }
+                        fs.Flush();
+                    }
+                    if (total > 0 && received != total)
+                        throw new IOException("Incomplete download (" + received + "/" + total + " bytes)");
+                    if (received < 50000)
+                        throw new IOException("Downloaded file is too small");
+                    if (report != null) report(100);
+                    return;
+                }
+            }
+            throw new WebException("Too many redirects");
+        }
+
+        private void ExtractAndInstall(string zip, string stage)
+        {
+            try
+            {
+                string unpack = Path.Combine(stage, "unpacked");
+                if (Directory.Exists(unpack)) Directory.Delete(unpack, true);
+                ZipFile.ExtractToDirectory(zip, unpack);
+                string newExe = null;
+                foreach (string f in Directory.GetFiles(unpack, "DuoCast.exe", SearchOption.AllDirectories))
+                {
+                    newExe = f; break;
+                }
+                if (newExe == null)
+                {
+                    DispatchFailUpdate("更新包内没有找到 DuoCast.exe", "DuoCast.exe was not found in the update package");
+                    return;
+                }
+                if (new FileInfo(newExe).Length < 100000)
+                {
+                    DispatchFailUpdate("更新包校验失败：文件不完整", "Update verification failed: incomplete file");
+                    return;
+                }
+
+                string ver = _latestRelease != null ? _latestRelease.Version : "";
+                string testDest = Environment.GetEnvironmentVariable("DUOCAST_UPDATE_DEST");
+                if (!string.IsNullOrEmpty(testDest))
+                {
+                    Directory.CreateDirectory(testDest);
+                    string destExe = Path.Combine(testDest, "DuoCast.exe");
+                    File.Copy(newExe, destExe, true);
+                    try { Directory.Delete(stage, true); } catch { }
+                    DispatchManualInstall(ver, destExe);
+                    return;
+                }
+
+                string target = Process.GetCurrentProcess().MainModule.FileName;
+                string targetDir = Path.GetDirectoryName(target);
+                string stagedNew = Path.Combine(stage, "DuoCast.new.exe");
+                File.Copy(newExe, stagedNew, true);
+
+                bool writable = false;
+                try
+                {
+                    string probe = Path.Combine(targetDir, ".duocast_write_test");
+                    File.WriteAllText(probe, "ok");
+                    File.Delete(probe);
+                    writable = true;
+                }
+                catch { writable = false; }
+
+                if (!writable)
+                {
+                    string downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+                    try { Directory.CreateDirectory(downloads); } catch { }
+                    string savedName = string.IsNullOrEmpty(_latestRelease.AssetName)
+                        ? ("DuoCast-v" + ver + "-Windows.zip") : _latestRelease.AssetName;
+                    string saved = Path.Combine(downloads, savedName);
+                    File.Copy(zip, saved, true);
+                    try { Directory.Delete(stage, true); } catch { }
+                    DispatchManualInstall(ver, saved);
+                    return;
+                }
+
+                int pid = Process.GetCurrentProcess().Id;
+                string bat = Path.Combine(Path.GetTempPath(), "duocast_update_" + pid + ".bat");
+                StringBuilder sb = new StringBuilder();
+                sb.AppendLine("@echo off");
+                sb.AppendLine("set \"OLD_PID=" + pid + "\"");
+                sb.AppendLine("set \"TARGET=" + target + "\"");
+                sb.AppendLine("set \"NEW=" + stagedNew + "\"");
+                sb.AppendLine("set \"STAGE=" + stage + "\"");
+                sb.AppendLine("set /a N=0");
+                sb.AppendLine(":wait");
+                sb.AppendLine("tasklist /FI \"PID eq %OLD_PID%\" 2>nul | find \"%OLD_PID%\" >nul");
+                sb.AppendLine("if errorlevel 1 goto install");
+                sb.AppendLine("set /a N+=1");
+                sb.AppendLine("if %N% GEQ 120 goto install");
+                sb.AppendLine("ping -n 1 -w 250 127.0.0.1 >nul");
+                sb.AppendLine("goto wait");
+                sb.AppendLine(":install");
+                sb.AppendLine("ping -n 2 127.0.0.1 >nul");
+                sb.AppendLine("copy /Y \"%NEW%\" \"%TARGET%\" >nul 2>nul");
+                sb.AppendLine("if errorlevel 1 goto fallback");
+                sb.AppendLine("start \"\" \"%TARGET%\"");
+                sb.AppendLine("goto cleanup");
+                sb.AppendLine(":fallback");
+                sb.AppendLine("start \"\" \"%TARGET%\"");
+                sb.AppendLine(":cleanup");
+                sb.AppendLine("rmdir /S /Q \"%STAGE%\" >nul 2>nul");
+                sb.AppendLine("(goto) 2>nul & del /F /Q \"%~f0\" >nul 2>nul");
+                File.WriteAllText(bat, sb.ToString(), Encoding.Default);
+
+                ProcessStartInfo psi = new ProcessStartInfo("cmd.exe", "/c \"\"" + bat + "\"\"");
+                psi.UseShellExecute = false;
+                psi.CreateNoWindow = true;
+                psi.WindowStyle = ProcessWindowStyle.Hidden;
+                psi.WorkingDirectory = Path.GetTempPath();
+                Process.Start(psi);
+
+                try
+                {
+                    _win.Dispatcher.BeginInvoke(new Action(delegate
+                    {
+                        _updatePhase = UpdatePhase.Installing;
+                        RenderUpdateUi();
+                        DispatcherTimer dt = new DispatcherTimer();
+                        dt.Interval = TimeSpan.FromMilliseconds(650);
+                        dt.Tick += delegate
+                        {
+                            dt.Stop();
+                            try { _win.Close(); } catch { }
+                        };
+                        dt.Start();
+                    }));
+                }
+                catch { }
+            }
+            catch (Exception ex)
+            {
+                try
+                {
+                    _win.Dispatcher.BeginInvoke(new Action(delegate
+                    {
+                        FailUpdate("解压或安装更新失败：", "Could not extract or install the update: ", ex);
+                    }));
+                }
+                catch { }
+            }
+        }
+
+        private void DispatchFailUpdate(string zh, string en)
+        {
+            try
+            {
+                _win.Dispatcher.BeginInvoke(new Action(delegate
+                {
+                    _updateRunning = false;
+                    _updatePhase = UpdatePhase.Error;
+                    _updateMsgZh = zh; _updateMsgEn = en;
+                    RenderUpdateUi();
+                }));
+            }
+            catch { }
+        }
+
+        private void DispatchManualInstall(string ver, string savedPath)
+        {
+            try
+            {
+                _win.Dispatcher.BeginInvoke(new Action(delegate
+                {
+                    _updateRunning = false;
+                    _updatePhase = UpdatePhase.ManualInstall;
+                    _savedUpdatePath = savedPath;
+                    _updateDetailZh = savedPath; _updateDetailEn = savedPath;
+                    RenderUpdateUi();
+                }));
+            }
+            catch { }
+        }
+
+        private void ShowUpdateInFolder()
+        {
+            if (string.IsNullOrEmpty(_savedUpdatePath)) return;
+            try { Process.Start("explorer.exe", "/select,\"" + _savedUpdatePath + "\""); }
+            catch { }
         }
 
         private void ShutdownAll()

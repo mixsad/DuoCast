@@ -20,8 +20,11 @@ call "%~dp0build_sender.bat" || exit /b 1
   /r:"%FW%\System.Windows.Forms.dll" ^
   /r:"%FW%\System.Management.dll" ^
   /r:"%FW%\System.Core.dll" ^
+  /r:"%FW%\System.IO.Compression.dll" ^
+  /r:"%FW%\System.IO.Compression.FileSystem.dll" ^
   /r:"%FW%\System.dll" ^
   /resource:"%~dp0console.xaml",console.xaml ^
+  /resource:"%~dp0wechat_qr.jpg",wechat_qr.jpg ^
   /resource:"%~dp0..\build\DuoCastReceiver.exe",DuoCastReceiver.exe ^
   /resource:"%~dp0..\build\DuoCastSender.exe",DuoCastSender.exe ^
   /out:"%~dp0..\dist\DuoCast.exe" "%~dp0DuoCastConsole.cs"

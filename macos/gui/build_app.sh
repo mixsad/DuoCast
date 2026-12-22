@@ -42,6 +42,7 @@ cp "$SENDER" "$APP/Contents/Resources/duocast-sender"
 cp "$RECEIVER" "$APP/Contents/Resources/duocast-receiver"
 cp "$GUI_DIR/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 cp "$GUI_DIR/github_mark.png" "$APP/Contents/Resources/github_mark.png"
+cp "$GUI_DIR/wechat_qr.jpg" "$APP/Contents/Resources/wechat_qr.jpg"
 chmod +x "$APP/Contents/MacOS/DuoCast" "$APP/Contents/Resources/duocast-sender" "$APP/Contents/Resources/duocast-receiver"
 
 cat > "$APP/Contents/Info.plist" <<'PLIST'
@@ -52,8 +53,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
     <key>CFBundleName</key><string>DuoCast</string>
     <key>CFBundleDisplayName</key><string>DuoCast</string>
     <key>CFBundleIdentifier</key><string>com.duocast.control</string>
-    <key>CFBundleVersion</key><string>1.7</string>
-    <key>CFBundleShortVersionString</key><string>1.7</string>
+    <key>CFBundleVersion</key><string>1.8</string>
+    <key>CFBundleShortVersionString</key><string>1.8</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleExecutable</key><string>DuoCast</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>

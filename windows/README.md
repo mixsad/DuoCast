@@ -27,8 +27,8 @@ then embeds both plus `console.xaml` into a single `..\dist\DuoCast.exe`.
 
 | Path | Purpose |
 |---|---|
-| `windows/console.xaml` | WPF dark console (receive / send panels, device list, HDR switch, GitHub footer) |
-| `windows/DuoCastConsole.cs` | Console logic, LAN discovery, pairing, embedded kernel extraction |
+| `windows/console.xaml` | WPF dark console (receive / send panels, device list, HDR switch, v1.8 Settings with instant 中文/English switching, updater UI, GitHub issue link, WeChat tip panel, GitHub footer) |
+| `windows/DuoCastConsole.cs` | Console logic, LAN discovery, pairing, embedded kernel extraction, v1.8 settings/i18n and GitHub Releases updater with automatic mirror fallback |
 | `windows/duocast_receiver.cpp` | Receive Mac stream, hardware H.264/HEVC decode, D3D11 present |
 | `windows/duocast_sender_win.cpp` | Capture Windows desktop, hardware encode, UDP send |
 | `windows/build_console.bat` | One-command build for the single-file client |
@@ -37,7 +37,9 @@ then embeds both plus `console.xaml` into a single `..\dist\DuoCast.exe`.
 ## Runtime notes / 运行提示
 
 - The app extracts the embedded kernels to `%LOCALAPPDATA%\DuoCast\bin` on first launch.
+- UI preferences (such as the chosen language) are stored in `%LOCALAPPDATA%\DuoCast\console_prefs.txt`.
 - Logs live in `%LOCALAPPDATA%\DuoCast\`.
+- The v1.8 in-app updater checks `api.github.com`, downloads `DuoCast-v*-Windows.zip`, verifies and replaces `DuoCast.exe`, then restarts automatically; when direct GitHub downloads are unreachable it falls back to HTTPS mirrors.
 - Allow TCP/UDP `47777` and UDP `47779` on private networks in Windows Firewall.
 - HDR10 receive requires the Microsoft HEVC Video Extension and Windows HDR enabled on the display;
   HDR10 send requires a GPU with HEVC Main10 hardware encoding.
