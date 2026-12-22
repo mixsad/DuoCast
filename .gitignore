@@ -1,0 +1,22 @@
+# macOS build products
+DuoCast.app/
+macos/duocast-sender
+macos/duocast-receiver
+macos/gui/DuoCast
+
+# Windows build products
+windows/build/
+windows/dist/
+windows/windows/obj/
+*.obj
+*.res
+*.pdb
+*.ilk
+*.exe
+
+# macOS / editor noise
+.DS_Store
+**/.DS_Store
+*.xcuserstate
+.idea/
+.vscode/

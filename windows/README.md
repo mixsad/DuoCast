@@ -1,0 +1,47 @@
+# Windows build notes / Windows 构建说明
+
+See the [root README](../README.md) for features, downloads, and usage.
+功能、下载与使用说明见[根目录 README](../README.md)。
+
+## Requirements / 环境
+
+- Visual Studio 2022 (MSVC 14.x) and Windows SDK 10.0.22621+
+- .NET Framework 4.8 (built into Windows 10/11) for the WPF console
+- Build scripts check `D:\apps\vs\VC\Auxiliary\Build\vcvars64.bat` first and then the default
+  `C:\Program Files\Microsoft Visual Studio\2022\Community\...` path.
+
+## Build / 构建
+
+```bat
+cd windows\windows
+build_console.bat
+```
+
+This compiles the receiver kernel (`DuoCastReceiver.exe`) and sender kernel (`DuoCastSender.exe`),
+then embeds both plus `console.xaml` into a single `..\dist\DuoCast.exe`.
+
+脚本会编译接收内核 `DuoCastReceiver.exe` 与发送内核 `DuoCastSender.exe`，再把两者与
+`console.xaml` 一起嵌入单一的 `..\dist\DuoCast.exe`。
+
+## Structure / 目录
+
+| Path | Purpose |
+|---|---|
+| `windows/console.xaml` | WPF dark console (receive / send panels, device list, HDR switch, GitHub footer) |
+| `windows/DuoCastConsole.cs` | Console logic, LAN discovery, pairing, embedded kernel extraction |
+| `windows/duocast_receiver.cpp` | Receive Mac stream, hardware H.264/HEVC decode, D3D11 present |
+| `windows/duocast_sender_win.cpp` | Capture Windows desktop, hardware encode, UDP send |
+| `windows/build_console.bat` | One-command build for the single-file client |
+| `tools/test_sender.py`, `tools/test_input.py` | Protocol test helpers (no Mac required) |
+
+## Runtime notes / 运行提示
+
+- The app extracts the embedded kernels to `%LOCALAPPDATA%\DuoCast\bin` on first launch.
+- Logs live in `%LOCALAPPDATA%\DuoCast\`.
+- Allow TCP/UDP `47777` and UDP `47779` on private networks in Windows Firewall.
+- HDR10 receive requires the Microsoft HEVC Video Extension and Windows HDR enabled on the display;
+  HDR10 send requires a GPU with HEVC Main10 hardware encoding.
+
+- 首次启动会把内嵌内核释放到 `%LOCALAPPDATA%\DuoCast\bin`，日志位于 `%LOCALAPPDATA%\DuoCast\`。
+- 请在 Windows 防火墙中允许专用网络访问 TCP/UDP `47777` 与 UDP `47779`。
+- HDR10 接收需要系统已安装 HEVC 视频扩展且显示器开启 Windows HDR；HDR10 发送需要支持 HEVC Main10 硬编的显卡。

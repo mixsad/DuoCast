@@ -1,0 +1,291 @@
+<div align="center">
+
+<img src="docs/icon.png" width="116" alt="DuoCast app icon" />
+
+# DuoCast
+
+### 把闲置的笔记本，变成一块真正的无线副屏。
+### Turn an idle laptop into a real wireless second screen.
+
+<p>
+  <a href="https://github.com/mixsad/DuoCast/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/mixsad/DuoCast?style=flat-square&label=release&color=0A84FF"></a>
+  <img alt="Platform" src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows-6E56CF?style=flat-square">
+  <img alt="License" src="https://img.shields.io/badge/license-MIT-3DA639?style=flat-square">
+  <img alt="HDR10" src="https://img.shields.io/badge/HDR10-bidirectional-00A8A8?style=flat-square">
+</p>
+
+**简体中文** · [English](#-english)
+
+</div>
+
+---
+
+## ✨ 中文
+
+> **DuoCast 不是“投屏软件”，而是一块真正的无线扩展屏。**
+> 把抽屉里那台吃灰的旧笔记本打开，它就能变成你主力电脑的第二块屏幕：不需要 HDMI 线、不需要采集卡，也不只是把主屏镜像过去——macOS 会把 DuoCast 创建的虚拟显示器当成一块真正的外接屏，窗口可以直接拖进去，鼠标从屏幕边缘滑过去就能继续工作。
+> Mac ↔ Windows 双向可用：Windows 闲置本可以当 Mac 的副屏，Mac 也可以接收 Windows 的画面。
+
+### 为什么值得把旧笔记本留下来
+
+- **让闲置硬件重新上岗**：一台旧 Windows 笔记本 + 同一个 Wi-Fi，就能多出一块 2K 高刷副屏，不用拆机、不用装 Linux、不用改硬件。
+- **是真扩展屏，不是单纯投屏**：Mac 端通过虚拟显示器（或指定已有屏幕）扩展桌面；浏览器的参考文档、终端、聊天窗口拖到副屏，主屏继续专注手头的工作。
+- **自动发现，一点就连**：同一局域网自动列出设备（名称、机型、分辨率、刷新率、GPU），点击即可配对；记住上次配对的电脑，换 IP 也能自动更新。
+- **高刷低延迟**：目标 120Hz（可选 60 / 90 / 120 / 144Hz），硬件 H.264 / HEVC 编码 + 自研 UDP 传输（分片、NACK 选择性重传、关键帧快速恢复、自适应码率 ABR）。
+- **HDR10 双向可选**：HEVC Main10 10-bit（BT.2020 / PQ）；不满足条件时自动回退 SDR 或做色调映射，默认关闭、开启即用。
+- **不打断你正在做的事**：接收窗口默认窗口化，不会一启动就全屏盖住所有应用；需要沉浸时再切全屏。Mac 端「一键关闭虚拟屏」会立即结束采集、编码和虚拟屏进程，性能占用马上清零。
+- **轻量到只有一个客户端**：macOS 只有一个 `DuoCast.app`，Windows 只有一个 `DuoCast.exe`（收发内核已内嵌）；没有云端、没有账号、没有遥测，画面只在你的局域网里点对点流动。
+- **细节到位**：HiDPI 2× 渲染让文字更锐利；自动按接收端屏幕匹配画布 / 分辨率 / 帧率 / 码率；键鼠转发默认关闭，鼠标直接操作虚拟屏里的 Mac 窗口，指哪打哪。
+
+### 界面预览
+
+<p align="center">
+  <img src="docs/screenshots/macos.png" width="49%" alt="DuoCast for macOS" />
+  &nbsp;
+  <img src="docs/screenshots/windows.png" width="49%" alt="DuoCast for Windows" />
+</p>
+
+### 下载安装
+
+前往 **[Releases](https://github.com/mixsad/DuoCast/releases/latest)** 下载最新版：
+
+| 平台 | 文件 | 说明 |
+|---|---|---|
+| macOS | `DuoCast-v1.7-macOS.zip` | 解压后把 `DuoCast.app` 拖进「应用程序」；首次打开需授予「屏幕录制」权限（键鼠转发才需要「辅助功能」） |
+| Windows | `DuoCast-v1.7-Windows.zip` | 解压后运行 `DuoCast.exe`，免安装、无需管理员权限；首次运行如遇防火墙提示请允许专用网络 |
+
+**环境要求**：macOS 14+（Apple Silicon 推荐；HDR 采集需要 Apple Silicon + macOS 15+）· Windows 10 1803+ / Windows 11（64 位）· 两台电脑连接同一个 Wi-Fi 或局域网（也可用数据线建立点对点网络）。
+
+### 三步开始
+
+1. **两台电脑连同一个 Wi-Fi**（5GHz 或网线更稳），分别打开两端的 DuoCast。
+2. **Windows 端**（当副屏的那台旧笔记本）：选择 **「接收 Mac 画面」**，保持程序打开；它会自动出现在局域网设备列表里。
+3. **Mac 端**：选择 **「投屏到 Windows」**，在「Windows 设备」里点选那台电脑 → 点 **「启动发送」**。随后 macOS 会多出一块 **DuoCast Virtual Display**，把窗口拖进去即可。
+
+想把 Windows 投到 Mac？两端各切换一次：Windows 选 **「投屏到 Mac」**，Mac 选 **「接收 Windows 画面」**，然后在设备列表选择对方。
+
+<details>
+<summary><b>首次使用可能遇到的权限提示</b></summary>
+
+- **macOS 屏幕录制**：首次启动会自动弹出授权框；没有弹出时在 App 右上角「权限与设置」里手动请求。授权后需要**重新打开 App** 才生效。
+- **macOS 本地网络**：首次发现设备时选择「允许」，否则自动发现列表会为空（仍可在「手动连接」里填 IP）。
+- **macOS 辅助功能**：只有打开「转发键鼠到 Windows 本机」时才需要，默认不用授权；关闭转发时，鼠标键盘直接操作虚拟屏里的 Mac 窗口，光标随画面一起传输。
+- **Windows 防火墙**：第一次运行可能弹出 Windows 防火墙提示，勾选「专用网络」并允许访问；如果没有弹出但仍连不上，请放行 TCP / UDP `47777` 与 UDP `47779`。
+
+</details>
+
+### 工作原理
+
+```text
+Mac（发送端）                                        Windows（接收端）
+─────────────────────────────────────────────────────────────────────────────
+CGVirtualDisplay  ──►  真正的扩展桌面 / HiDPI 2×
+ScreenCaptureKit 抓取画面 ── H.264 / HEVC Main10 ──►  Media Foundation / D3D11 硬件解码
+VideoToolbox 硬件编码           UDP + NACK            D3D11 上屏（窗口 / 全屏）
+   │  TCP 47777  控制、配置、键鼠                    ▲
+   └─────────────────────────────────────────────────┘
+            UDP 47779  局域网自动发现与设备信息（JSON）
+```
+
+- **视频**：UDP 分片传输，接收端按缺口发 NACK，发送端从历史缓冲选择性重传；超时帧请求立即补关键帧；拥塞时 ABR 平滑降码率，随机丢包被重传恢复时不误降。
+- **发现**：两端常驻 UDP 47779，设备名称、型号、屏幕分辨率 / 刷新率、GPU、忙闲状态与 HDR 能力自动交换；配对记录按稳定设备 ID 保存。
+- **输入**：默认不转发键鼠，macOS 原生处理虚拟屏里的交互；开启转发后支持鼠标、滚轮、键盘与 Unicode 文本注入。
+
+### 实测参考（M1 Pro ↔ 拯救者 R9000P 2022 / RTX 3060 Laptop，Wi-Fi）
+
+| 场景 | 实测 |
+|---|---|
+| 虚拟屏 2560×1600@60 推流 / 解码 | 50–62 fps，drops = 0，NACK ~10/s |
+| 虚拟屏采集 + VideoToolbox 编码 | 97–106 fps（2560×1600 采集缩放输出 1920×1200） |
+| Windows 解码 + 纹理上传 | 约 2.8 ms / 帧 |
+| HDR10 1080p@60 | 接收端 61–64 fps、零丢帧、约 3.4 Mbps |
+| 延迟量级 | 约 10–20 ms（不含显示器响应） |
+
+> 实际帧率取决于两台电脑的编码器能力、分辨率、刷新率与 Wi-Fi 环境；120Hz 是目标刷新率，不保证每台机器都跑满。
+
+### 从源码构建
+
+<details>
+<summary><b>macOS（SwiftUI + Objective-C + ScreenCaptureKit）</b></summary>
+
+需要 macOS 14+ 与 Xcode Command Line Tools。
+
+```bash
+cd macos
+./build_sender.sh          # 构建 duocast-sender
+./build_receiver.sh        # 构建 duocast-receiver
+cd gui
+./setup_signing_cert.sh   # 一次性：生成并信任本机固定签名证书（保留 TCC 权限）
+./build_app.sh            # 生成 ../DuoCast.app（实际输出到 macos 同级目录）
+```
+
+`build_app.sh` 会把 `DuoCast` 控制台、`duocast-sender`、`duocast-receiver` 与图标打进同一个 App 包，并自动签名。
+
+</details>
+
+<details>
+<summary><b>Windows（C++ / Win32 / D3D11 + WPF 控制台）</b></summary>
+
+需要 Visual Studio 2022（MSVC 14.x）、Windows SDK 与 .NET Framework 4.8（Windows 10/11 自带）。
+
+```bat
+cd windows\windows
+build_console.bat
+```
+
+脚本会依次编译接收内核、发送内核，再把两者与 `console.xaml` 一起嵌入 `dist\DuoCast.exe`，最终只需分发一个 exe。
+
+</details>
+
+### 已知限制
+
+- **不保证 120fps 满帧**：120Hz 是虚拟屏刷新率与采集 / 编码目标；M1 Pro 在 1080p–2K 下约 90–105 fps，2560×1600 原生@120 受硬件编码器吞吐限制。
+- **仅限可信局域网**：当前视频与输入通道未加密，不要把端口映射到公网；适合家里 / 办公室同一 Wi-Fi 或直连网线。
+- **不含音频与剪贴板同步**：专注把画面和基础键鼠做好。
+- **HDR10 需要两端配合**：Mac 需 Apple Silicon + macOS 15+；Windows 接收 HDR 需要系统 HEVC 视频扩展且显示器开启 Windows HDR；发送端需要支持 HEVC Main10 硬编的显卡。
+- **不同版本请同时升级**：发现协议与传输协议在 v1.5–v1.7 持续演进，两端保持同一版本体验最佳。
+
+### 给个 Star ⭐
+
+如果 DuoCast 让你那台闲置笔记本重新派上了用场，欢迎在 GitHub 点一个 **Star**，或者把项目分享给同样需要副屏的朋友——这是项目继续更新的最大动力。
+
+[⬆ 回到顶部](#duocast) · [English ↓](#-english)
+
+---
+
+## ✨ English
+
+> **DuoCast is not just another screen-mirroring app — it is a real wireless extended display.**
+> Open that old laptop sitting in your drawer and turn it into a genuine second screen for your main computer. No HDMI cable, no capture card, and no mirroring-only trick: macOS treats the virtual display created by DuoCast as a real external monitor. Drag windows onto it, move your cursor across the screen edge, and keep working.
+> It works both ways: a spare Windows laptop can become a second screen for your Mac, and a Mac can also receive a Windows desktop.
+
+### Why keep that old laptop around
+
+- **Give idle hardware a second life**: an old Windows laptop plus the Wi-Fi you already have becomes an extra 2K high-refresh display. No disassembly, no Linux install, no hardware mods.
+- **A true extended display, not just casting**: the Mac extends its desktop through a virtual monitor (or an existing display). Put reference docs, a terminal, or chat on the second screen while your main display stays focused.
+- **Zero-config discovery, one-click pairing**: DuoCast lists devices on the same LAN with name, model, resolution, refresh rate, and GPU. Pick one to pair; the last paired device is remembered and updates automatically if its IP changes.
+- **High refresh, low latency**: up to 120Hz (60 / 90 / 120 / 144Hz presets), hardware H.264 / HEVC encoding, and a custom UDP transport with fragmentation, selective NACK retransmission, fast keyframe recovery, and adaptive bitrate (ABR).
+- **Optional HDR10 in both directions**: HEVC Main10 10-bit (BT.2020 / PQ), with automatic SDR fallback or tone mapping when HDR is unavailable. Off by default, one switch to enable.
+- **Never gets in your way**: the receiver opens in a window by default instead of covering everything on launch; switch to fullscreen when you want it. On macOS, **Close Virtual Display** immediately stops capture, encoding, and the virtual display so the performance cost drops to zero.
+- **One client per platform, no bloat**: a single `DuoCast.app` on macOS and a single `DuoCast.exe` on Windows (both sender and receiver kernels embedded). No cloud, no account, no telemetry — pixels only travel peer-to-peer on your LAN.
+- **Thoughtful details**: HiDPI 2× rendering keeps text crisp; canvas, stream resolution, frame rate, and bitrate auto-adapt to the receiver's display. Cursor and keyboard forwarding is off by default, so you simply operate Mac windows inside the virtual display with native precision.
+
+### Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/macos.png" width="49%" alt="DuoCast for macOS" />
+  &nbsp;
+  <img src="docs/screenshots/windows.png" width="49%" alt="DuoCast for Windows" />
+</p>
+
+### Download
+
+Get the latest build from **[Releases](https://github.com/mixsad/DuoCast/releases/latest)**:
+
+| Platform | File | Notes |
+|---|---|---|
+| macOS | `DuoCast-v1.7-macOS.zip` | Unzip and move `DuoCast.app` to Applications. Grant **Screen Recording** on first launch; **Accessibility** is only needed for input forwarding. |
+| Windows | `DuoCast-v1.7-Windows.zip` | Unzip and run `DuoCast.exe`. No installer or admin rights required. If Windows Firewall prompts, allow private networks. |
+
+**Requirements**: macOS 14+ (Apple Silicon recommended; HDR capture requires Apple Silicon + macOS 15+) · Windows 10 1803+ / Windows 11 (64-bit) · both computers on the same Wi-Fi or LAN (a direct data cable also works).
+
+### Quick start
+
+1. **Connect both computers to the same Wi-Fi** (5GHz or Ethernet is smoother) and open DuoCast on both ends.
+2. **Windows side** (the spare laptop acting as the second screen): choose **“接收 Mac 画面” (Receive Mac screen)** and leave it open. It will appear in the LAN device list automatically.
+3. **Mac side**: choose **“投屏到 Windows” (Cast to Windows)**, select the Windows PC under **Windows 设备**, and click **“启动发送” (Start)**. A **DuoCast Virtual Display** appears in macOS; drag your windows into it.
+
+Want to cast Windows to Mac instead? Switch both modes: **“投屏到 Mac”** on Windows and **“接收 Windows 画面”** on Mac, then pick the other computer from the list.
+
+<details>
+<summary><b>Permissions you may see on first launch</b></summary>
+
+- **macOS Screen Recording**: macOS prompts automatically on first launch. If it does not, use **Permissions & Settings** in the top-right corner of the app. You must **reopen the app** after granting it.
+- **macOS Local Network**: choose Allow when prompted during discovery, otherwise the automatic device list stays empty (manual IP connection still works).
+- **macOS Accessibility**: only required when “Forward keyboard & mouse to Windows” is enabled. By default it stays off — the cursor and keyboard operate Mac windows inside the virtual display natively, and the cursor is captured with the video.
+- **Windows Firewall**: allow private networks if prompted. If the connection still fails, allow TCP/UDP `47777` and UDP `47779`.
+
+</details>
+
+### How it works
+
+```text
+Mac (sender)                                       Windows (receiver)
+─────────────────────────────────────────────────────────────────────────────
+CGVirtualDisplay  ──►  real extended desktop / HiDPI 2×
+ScreenCaptureKit capture ── H.264 / HEVC Main10 ──►  Media Foundation / D3D11 hardware decode
+VideoToolbox hardware encode     UDP + NACK          D3D11 present (window / fullscreen)
+   │  TCP 47777  control, config, input              ▲
+   └─────────────────────────────────────────────────┘
+            UDP 47779  LAN discovery & device info (JSON)
+```
+
+- **Video**: fragmented UDP with NACK-driven selective retransmission from a history buffer, immediate keyframe requests on frame loss, and smooth ABR on real congestion (packet loss recovered by NACK does not trigger a needless bitrate drop).
+- **Discovery**: both ends answer on UDP 47779 and exchange name, model, display resolution / refresh rate, GPU, busy state, and HDR capabilities. Pairing is stored by a stable device ID.
+- **Input**: forwarding is off by default; when enabled, it supports mouse, wheel, keyboard, and Unicode text injection.
+
+### Measured reference (M1 Pro ↔ Legion R9000P 2022 / RTX 3060 Laptop, Wi-Fi)
+
+| Scenario | Result |
+|---|---|
+| 2560×1600@60 stream / decode | 50–62 fps, drops = 0, NACK ~10/s |
+| Virtual display capture + VideoToolbox encode | 97–106 fps (2560×1600 captured, scaled to 1920×1200) |
+| Windows decode + texture upload | ~2.8 ms / frame |
+| HDR10 1080p@60 | receiver 61–64 fps, zero dropped frames, ~3.4 Mbps |
+| Latency order | ~10–20 ms (excluding display response) |
+
+> Actual frame rate depends on both machines' encoder throughput, resolution, refresh rate, and Wi-Fi conditions. 120Hz is the target refresh rate, not a guaranteed full-rate result on every machine.
+
+### Build from source
+
+<details>
+<summary><b>macOS (SwiftUI + Objective-C + ScreenCaptureKit)</b></summary>
+
+Requires macOS 14+ and Xcode Command Line Tools.
+
+```bash
+cd macos
+./build_sender.sh          # build duocast-sender
+./build_receiver.sh        # build duocast-receiver
+cd gui
+./setup_signing_cert.sh   # once: create and trust a local signing certificate (keeps TCC permissions)
+./build_app.sh            # produces ../DuoCast.app
+```
+
+`build_app.sh` bundles the SwiftUI console, `duocast-sender`, `duocast-receiver`, and the icons into one signed app.
+
+</details>
+
+<details>
+<summary><b>Windows (C++ / Win32 / D3D11 + WPF console)</b></summary>
+
+Requires Visual Studio 2022 (MSVC 14.x), Windows SDK, and .NET Framework 4.8 (included in Windows 10/11).
+
+```bat
+cd windows\windows
+build_console.bat
+```
+
+The script builds the receiver and sender kernels, then embeds both plus `console.xaml` into `dist\DuoCast.exe` — one file to ship.
+
+</details>
+
+### Known limitations
+
+- **Not a guaranteed 120fps**: 120Hz is the virtual display refresh rate and capture / encode target. An M1 Pro reaches roughly 90–105 fps at 1080p–2K; native 2560×1600@120 exceeds its hardware encoder throughput.
+- **Trusted LAN only**: video and input channels are currently unencrypted. Do not expose the ports to the public internet; use it at home or in a trusted office network.
+- **No audio or clipboard sync**: the project focuses on a great picture and basic input.
+- **HDR10 needs both ends**: Apple Silicon + macOS 15+ on Mac; the Windows HEVC Video Extension and Windows HDR enabled on the receiver; a GPU with HEVC Main10 hardware encoding on the sender.
+- **Keep both ends on the same version**: discovery and transport evolved through v1.5–v1.7.
+
+### Star the project ⭐
+
+If DuoCast gives your idle laptop a meaningful second life, consider leaving a **Star** on GitHub or sharing it with someone who needs another screen. It is the best motivation to keep the project moving.
+
+[⬆ Back to top](#duocast) · [中文 ↑](#-中文)
+
+---
+
+## License
+
+[MIT](LICENSE) © 2026 [mixsad](https://github.com/mixsad)
