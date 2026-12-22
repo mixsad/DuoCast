@@ -94,7 +94,7 @@ namespace DuoCastConsole
     {
         private const int kDiscoveryPort = 47779;
         private const int kDefaultPort = 47777;
-        private const string kVersion = "1.8";
+        private const string kVersion = "1.9";
         private const string kGitHubUrl = "https://github.com/mixsad/DuoCast";
         private const string kIssuesUrl = "https://github.com/mixsad/DuoCast/issues/new";
         private const string kLatestReleaseApi = "https://api.github.com/repos/mixsad/DuoCast/releases/latest";

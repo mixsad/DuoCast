@@ -37,6 +37,8 @@
 #import <pthread.h>
 #if defined(__aarch64__)
 #import <arm_neon.h>
+#elif defined(__x86_64__)
+#include <emmintrin.h>
 #endif
 
 #pragma mark - Globals
@@ -769,16 +771,39 @@ static void vtEncodeOutputLocked(void *refCon, void *sourceFrameRefCon, OSStatus
     if (gSock >= 0) enqueueFrame(hdr, (const uint8_t *)outbuf, outLen, isKey ? 1 : 0);
 }
 
-static int setupEncoder(void) {
-    NSDictionary *spec = @{
-        (__bridge NSString *)kVTVideoEncoderSpecification_EnableLowLatencyRateControl: @YES,
-        (__bridge NSString *)kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder: @YES,
-    };
-    CMVideoCodecType codecType = gHdr ? kCMVideoCodecType_HEVC : kCMVideoCodecType_H264;
+static int createCompressionSession(CMVideoCodecType codecType, NSDictionary *spec) {
     OSStatus st = VTCompressionSessionCreate(kCFAllocatorDefault, (int32_t)gOutW, (int32_t)gOutH,
         codecType, (__bridge CFDictionaryRef)spec, NULL, NULL,
         vtOutputCallback, NULL, &gSession);
-    if (st != noErr || !gSession) { fprintf(stderr, "[-] VTCompressionSessionCreate(%s) failed: %d\n", gHdr ? "HEVC Main10" : "H.264", (int)st); if (gSession) { CFRelease(gSession); gSession = NULL; } return -1; }
+    if (st == noErr && gSession) return 0;
+    if (gSession) { CFRelease(gSession); gSession = NULL; }
+    return (int)st;
+}
+
+static int setupEncoder(void) {
+    CMVideoCodecType codecType = gHdr ? kCMVideoCodecType_HEVC : kCMVideoCodecType_H264;
+    // 1) 首选：低延迟 + 强制硬件编码（Apple Silicon / 具备 Quick Sync、AMD、NVIDIA 硬编的 Intel Mac）。
+    // 2) 回退：标准硬件编码（部分旧款 Intel 机型不支持低延迟码控）。
+    // 3) 再回退：不强制硬件，让 VideoToolbox 选择软件编码（虚拟机/无硬编设备时仍可投屏，但帧率降低）。
+    int st = createCompressionSession(codecType, @{
+        (__bridge NSString *)kVTVideoEncoderSpecification_EnableLowLatencyRateControl: @YES,
+        (__bridge NSString *)kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder: @YES,
+    });
+    if (st != 0) {
+        fprintf(stderr, "[!] 低延迟硬件编码器初始化失败 (%d)，尝试标准硬件编码器...\n", st);
+        st = createCompressionSession(codecType, @{
+            (__bridge NSString *)kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder: @YES,
+        });
+    }
+    if (st != 0 && !gHdr) {
+        fprintf(stderr, "[!] 硬件编码器不可用 (%d)，回退 VideoToolbox 软件编码（帧率与功耗会变差）\n", st);
+        st = createCompressionSession(codecType, @{});
+    }
+    if (st != 0 || !gSession) {
+        fprintf(stderr, "[-] VTCompressionSessionCreate(%s) failed: %d\n", gHdr ? "HEVC Main10" : "H.264", st);
+        if (gSession) { CFRelease(gSession); gSession = NULL; }
+        return -1;
+    }
 
     VTSessionSetProperty(gSession, kVTCompressionPropertyKey_RealTime, kCFBooleanTrue);
     VTSessionSetProperty(gSession, kVTCompressionPropertyKey_ProfileLevel,
@@ -846,6 +871,12 @@ static int blockSums(const uint8_t* base, size_t w, size_t h, size_t bpr, uint32
             uint16x8_t t = vaddl_u8(vget_low_u8(b), vget_high_u8(b));
             s = vaddq_u16(s, t);
             rowSum[bx] = (int)vaddlvq_u16(s);
+#elif defined(__x86_64__)
+            const __m128i zero = _mm_setzero_si128();
+            __m128i a = _mm_loadu_si128((const __m128i *)(p + x));
+            __m128i b = _mm_loadu_si128((const __m128i *)(p + x + 16));
+            __m128i s = _mm_add_epi64(_mm_sad_epu8(a, zero), _mm_sad_epu8(b, zero));
+            rowSum[bx] = (int)(_mm_cvtsi128_si64(s) + _mm_cvtsi128_si64(_mm_unpackhi_epi64(s, s)));
 #else
             int s = 0; for (int i = 0; i < BLK; i++) s += p[x + i]; rowSum[bx] = s;
 #endif
@@ -875,6 +906,17 @@ static int blockSums16(const uint16_t* base, size_t w, size_t h, size_t bprBytes
             s = vaddq_u16(s, vld1q_u16(p + x + 16));
             s = vaddq_u16(s, vld1q_u16(p + x + 24));
             rowSum[bx] = (int)vaddlvq_u16(s);
+#elif defined(__x86_64__)
+            const __m128i zero = _mm_setzero_si128();
+            __m128i acc = zero;
+            for (int k = 0; k < 4; k++) {
+                __m128i v = _mm_loadu_si128((const __m128i *)(p + x + k * 8));
+                acc = _mm_add_epi32(acc, _mm_unpacklo_epi16(v, zero));
+                acc = _mm_add_epi32(acc, _mm_unpackhi_epi16(v, zero));
+            }
+            acc = _mm_add_epi32(acc, _mm_shuffle_epi32(acc, _MM_SHUFFLE(1, 0, 3, 2)));
+            acc = _mm_add_epi32(acc, _mm_shuffle_epi32(acc, _MM_SHUFFLE(2, 3, 0, 1)));
+            rowSum[bx] = _mm_cvtsi128_si32(acc);
 #else
             int s = 0; for (int i = 0; i < BLK; i++) s += p[x + i]; rowSum[bx] = s;
 #endif

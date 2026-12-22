@@ -4,6 +4,7 @@
 // VideoToolbox 低延迟硬件解码 + AVSampleBufferDisplayLayer 全屏显示
 
 #import <Cocoa/Cocoa.h>
+#import <Metal/Metal.h>
 #import <QuartzCore/QuartzCore.h>
 #import <AVFoundation/AVFoundation.h>
 #import <VideoToolbox/VideoToolbox.h>
@@ -260,6 +261,13 @@ static std::string HostName() {
     char hn[256] = {}; gethostname(hn, sizeof(hn) - 1);
     return hn[0] ? std::string(hn) : std::string("MacBook");
 }
+static std::string GpuName() {
+    @autoreleasepool {
+        id<MTLDevice> dev = MTLCreateSystemDefaultDevice();
+        if (dev && dev.name) return std::string(dev.name.UTF8String);
+    }
+    return std::string("GPU");
+}
 static int MainDisplayRefresh() {
     CGDisplayModeRef mode = CGDisplayCopyDisplayMode(CGMainDisplayID());
     int r = mode ? (int)llround(CGDisplayModeGetRefreshRate(mode)) : 60;
@@ -417,7 +425,7 @@ static bool InitDecoder(int w, int h, int fps, const uint8_t* avcC, size_t avcLe
     gDecW = w; gDecH = h; gDecFps = fps > 0 ? fps : 60;
     gGotConfig = true;
     gUiFirstFrame.store(0);
-    Log("CFG %dx%d@%d H.264 avcC=%zu decoder ready (VideoToolbox HW)", w, h, fps, avcLen);
+    Log("CFG %dx%d@%d H.264 avcC=%zu decoder ready (VideoToolbox)", w, h, fps, avcLen);
     return true;
 }
 
@@ -464,7 +472,7 @@ static bool InitHEVCDecoder(int w, int h, int fps) {
     gDecW = w; gDecH = h; gDecFps = fps > 0 ? fps : 60;
     gGotConfig = true;
     gUiFirstFrame.store(0);
-    Log("CFG %dx%d@%d HEVC Main10 hdr=%d decoder ready (VideoToolbox HW, 10-bit x420, VPS=%zu SPS=%zu PPS=%zu)",
+    Log("CFG %dx%d@%d HEVC Main10 hdr=%d decoder ready (VideoToolbox, 10-bit x420, VPS=%zu SPS=%zu PPS=%zu)",
         w, h, fps, (int)gCfgHdr, gHevcVps.size(), gHevcSps.size(), gHevcPps.size());
     return true;
 }
@@ -883,14 +891,14 @@ static std::string BuildDiscoveryJson() {
     std::string model = SysctlStr("hw.model");
     char j[1024];
     snprintf(j, sizeof(j),
-        "{\"v\":1,\"app\":\"DuoCast Mac\",\"ver\":\"1.7\",\"id\":\"%s\",\"name\":\"%s\",\"model\":\"%s\","
+        "{\"v\":1,\"app\":\"DuoCast Mac\",\"ver\":\"1.9\",\"id\":\"%s\",\"name\":\"%s\",\"model\":\"%s\","
         "\"ip\":\"%s\",\"port\":%d,\"discoverPort\":%d,\"width\":%d,\"height\":%d,\"refresh\":%d,\"monitors\":%u,"
-        "\"gpu\":\"Apple GPU\",\"hwdec\":true,\"busy\":%s,"
+        "\"gpu\":\"%s\",\"hwdec\":true,\"busy\":%s,"
         "\"hdr\":true,\"hdrEnabled\":%s,\"hdrDisplay\":%s,\"hdrMaxNits\":%.0f,\"hdrCodecs\":\"hevc-main10\",\"dv\":false}",
         DeviceId().c_str(), JsonEsc(HostName()).c_str(), JsonEsc(model).c_str(),
         LocalIPv4().c_str(), gPort, gDiscoverPort,
         (int)CGDisplayPixelsWide(CGMainDisplayID()), (int)CGDisplayPixelsHigh(CGMainDisplayID()), MainDisplayRefresh(),
-        count > 0 ? count : 1, gClientFd >= 0 ? "true" : "false",
+        count > 0 ? count : 1, JsonEsc(GpuName()).c_str(), gClientFd >= 0 ? "true" : "false",
         gHdrEnabled ? "true" : "false", gHdrScreenAvailable ? "true" : "false", gHdrPeakNits);
     return std::string(j);
 }

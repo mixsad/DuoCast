@@ -13,6 +13,7 @@
 
 import SwiftUI
 import AppKit
+import Metal
 import CoreGraphics
 import ApplicationServices
 import Darwin
@@ -20,7 +21,7 @@ import Foundation
 
 // MARK: - App language & version
 
-let duocastVersion = "1.8"
+let duocastVersion = "1.9"
 let duocastRepoURL = URL(string: "https://github.com/mixsad/DuoCast")!
 let duocastIssuesURL = URL(string: "https://github.com/mixsad/DuoCast/issues/new")!
 let duocastLatestReleaseAPI = URL(string: "https://api.github.com/repos/mixsad/DuoCast/releases/latest")!
@@ -326,6 +327,14 @@ enum SelfIdentity {
         return ProcessInfo.processInfo.hostName
     }
     static var model: String { sysctlString("hw.model") }
+    static let gpuName: String = {
+        if let dev = MTLCreateSystemDefaultDevice(), !dev.name.isEmpty { return dev.name }
+        #if arch(arm64)
+        return "Apple GPU"
+        #else
+        return "GPU"
+        #endif
+    }()
     static var displayRefresh: Int {
         guard let m = CGDisplayCopyDisplayMode(CGMainDisplayID()) else { return 60 }
         let r = Int(m.refreshRate.rounded())
@@ -363,7 +372,7 @@ enum SelfIdentity {
         let w = Int(CGDisplayPixelsWide(CGMainDisplayID()))
         let h = Int(CGDisplayPixelsHigh(CGMainDisplayID()))
         let hdrOn = UserDefaults.standard.bool(forKey: "receiverHDR")
-        return "{\"v\":1,\"app\":\"DuoCast Mac\",\"ver\":\"1.7\",\"id\":\"\(deviceId)\",\"name\":\"\(esc(hostName))\",\"model\":\"\(esc(model))\",\"ip\":\"\(localIPv4())\",\"port\":47777,\"discoverPort\":47779,\"width\":\(w),\"height\":\(h),\"refresh\":\(displayRefresh),\"monitors\":\(max(1, Int(count))),\"gpu\":\"Apple GPU\",\"hwdec\":true,\"busy\":\(busy ? "true" : "false"),\"hdr\":true,\"hdrEnabled\":\(hdrOn ? "true" : "false"),\"hdrDisplay\":\(hdrDisplayCapable ? "true" : "false"),\"hdrCodecs\":\"hevc-main10\",\"dv\":false}"
+        return "{\"v\":1,\"app\":\"DuoCast Mac\",\"ver\":\"1.9\",\"id\":\"\(deviceId)\",\"name\":\"\(esc(hostName))\",\"model\":\"\(esc(model))\",\"ip\":\"\(localIPv4())\",\"port\":47777,\"discoverPort\":47779,\"width\":\(w),\"height\":\(h),\"refresh\":\(displayRefresh),\"monitors\":\(max(1, Int(count))),\"gpu\":\"\(esc(gpuName))\",\"hwdec\":true,\"busy\":\(busy ? "true" : "false"),\"hdr\":true,\"hdrEnabled\":\(hdrOn ? "true" : "false"),\"hdrDisplay\":\(hdrDisplayCapable ? "true" : "false"),\"hdrCodecs\":\"hevc-main10\",\"dv\":false}"
     }
 }
 
@@ -3288,8 +3297,8 @@ struct SettingsView: View {
                                 "Turn an idle laptop into a real wireless second screen · Apache-2.0"))
                         .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
-                    Text(lang.t("© 2026 mixsad · SwiftUI / WPF / C++ · 局域网自动发现 · HDR10",
-                                "© 2026 mixsad · SwiftUI / WPF / C++ · LAN auto-discovery · HDR10"))
+                    Text(lang.t("© 2026 mixsad · SwiftUI / WPF / C++ · Apple Silicon + Intel 通用 · 局域网自动发现 · HDR10",
+                                "© 2026 mixsad · SwiftUI / WPF / C++ · Universal · LAN auto-discovery · HDR10"))
                         .font(.system(size: 10.5))
                         .foregroundStyle(.tertiary)
                 }

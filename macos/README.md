@@ -5,21 +5,27 @@ See the [root README](../README.md) for features, downloads, and usage.
 
 ## Requirements / 环境
 
-- macOS 14+ (Apple Silicon recommended; HDR capture needs Apple Silicon + macOS 15+)
-- Xcode Command Line Tools (`swiftc`, `clang`, `codesign`)
+- macOS 14+ — **Apple Silicon and Intel (Universal 2)**; HDR capture needs Apple Silicon + macOS 15+ (Intel Macs cast SDR H.264)
+- Xcode Command Line Tools (`swiftc`, `clang`, `lipo`, `codesign`)
 
 ## Build / 构建
 
 ```bash
 cd macos
 
-./build_sender.sh          # duocast-sender  (Objective-C / ScreenCaptureKit / VideoToolbox)
-./build_receiver.sh        # duocast-receiver (Objective-C++ / VideoToolbox + AVSampleBufferDisplayLayer)
+./build_sender.sh          # duocast-sender  (arm64 + x86_64 Universal; Objective-C / ScreenCaptureKit / VideoToolbox)
+./build_receiver.sh        # duocast-receiver (arm64 + x86_64 Universal; Objective-C++ / VideoToolbox + AVSampleBufferDisplayLayer)
 
 cd gui
 ./setup_signing_cert.sh   # one-time: create and trust "DuoCast Local Signer"
-./build_app.sh            # outputs ../DuoCast.app (single app bundle with GUI + kernels + icon)
+./build_app.sh            # outputs ../DuoCast.app (Universal app bundle with GUI + kernels + icon)
 ```
+
+Both native build scripts compile `arm64` and `x86_64` slices separately and merge them with
+`lipo`. `build_app.sh` does the same for the SwiftUI console, then copies the Universal kernels
+into `Contents/Resources`. Verify with `lipo -archs DuoCast.app/Contents/{MacOS/DuoCast,Resources/duocast-sender,Resources/duocast-receiver}`.
+
+两个原生构建脚本会分别编译 `arm64` 与 `x86_64` 切片并用 `lipo` 合并；`build_app.sh` 同样把 SwiftUI 控制台编为通用二进制，并把通用内核放进 `Contents/Resources`。
 
 If the local signing certificate already exists, `build_app.sh` uses it so macOS Screen Recording
 and Accessibility permissions survive rebuilds. Without it, the script falls back to ad-hoc signing.
@@ -31,9 +37,9 @@ and Accessibility permissions survive rebuilds. Without it, the script falls bac
 
 | Path | Purpose |
 |---|---|
-| `duocast_sender.m` | Virtual display + capture + hardware encode + UDP transport |
-| `duocast-receiver.mm` | Receive Windows desktop, VideoToolbox decode, display layer |
-| `gui/DuoCastApp.swift` | SwiftUI console (discovery, pairing, v1.8 Settings with 中文/English switching, in-app GitHub Releases updater, GitHub issue link, WeChat tip panel, logs, GitHub footer) |
+| `duocast_sender.m` | Virtual display + capture + VideoToolbox encode (hardware→software fallback on Intel) + NEON/SSE2 frame-diff + UDP transport |
+| `duocast-receiver.mm` | Receive Windows desktop, VideoToolbox decode, display layer, real GPU name in discovery |
+| `gui/DuoCastApp.swift` | SwiftUI console (discovery, pairing, v1.9 Settings with 中文/English switching, in-app GitHub Releases updater, GitHub issue link, WeChat tip panel, logs, GitHub footer, Metal GPU name detection) |
 | `gui/build_app.sh` | Compiles the console, assembles the app bundle, signs it |
 | `gui/github_mark.png` | GitHub mark used in the in-app footer link |
 | `gui/wechat_qr.jpg` | WeChat tip QR image bundled into the Settings page |

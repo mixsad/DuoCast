@@ -17,9 +17,22 @@ if [ ! -x "$RECEIVER" ]; then
   exit 1
 fi
 
-echo "[1/4] 编译 SwiftUI 主程序 ..."
-swiftc -O -parse-as-library -framework SwiftUI -framework AppKit -framework CoreGraphics \
-  -o "$GUI_DIR/DuoCast" "$GUI_DIR/DuoCastApp.swift"
+echo "[1/4] 编译 SwiftUI 主程序（arm64 + x86_64 通用二进制）..."
+SDK="$(xcrun --sdk macosx --show-sdk-path)"
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/duocast-app-build.XXXXXX")"
+trap 'rm -rf "$TMP"' EXIT
+
+build_gui_slice() {
+  local arch="$1"
+  xcrun --sdk macosx swiftc -O -parse-as-library \
+    -target "${arch}-apple-macos14.0" -sdk "$SDK" \
+    -framework SwiftUI -framework AppKit -framework Metal -framework CoreGraphics \
+    -o "$TMP/DuoCast-$arch" "$GUI_DIR/DuoCastApp.swift"
+}
+
+build_gui_slice arm64
+build_gui_slice x86_64
+lipo -create "$TMP/DuoCast-arm64" "$TMP/DuoCast-x86_64" -output "$GUI_DIR/DuoCast"
 
 echo "[2/4] 生成图标 ..."
 if [ ! -f "$GUI_DIR/AppIcon.icns" ]; then
@@ -53,8 +66,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
     <key>CFBundleName</key><string>DuoCast</string>
     <key>CFBundleDisplayName</key><string>DuoCast</string>
     <key>CFBundleIdentifier</key><string>com.duocast.control</string>
-    <key>CFBundleVersion</key><string>1.8</string>
-    <key>CFBundleShortVersionString</key><string>1.8</string>
+    <key>CFBundleVersion</key><string>1.9</string>
+    <key>CFBundleShortVersionString</key><string>1.9</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleExecutable</key><string>DuoCast</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
@@ -82,4 +95,4 @@ else
   echo "     请先运行 ./setup_signing_cert.sh 一次性生成固定签名证书，再重新构建。"
   codesign --force --deep -s - "$APP" >/dev/null 2>&1 || true
 fi
-echo "Built: $APP"
+echo "Built: $APP ($(lipo -archs "$APP/Contents/MacOS/DuoCast") GUI)"

@@ -384,7 +384,7 @@
           <TextBlock Text="DuoCast" FontSize="15" FontWeight="SemiBold" Foreground="#F5F7FA" Margin="10,0,0,0" VerticalAlignment="Center"/>
           <TextBlock x:Name="HeaderSub" Text="Windows 控制台" FontSize="12.5" Foreground="#8C96AA" Margin="8,0,0,0" VerticalAlignment="Center"/>
           <Border Background="#11223A" BorderBrush="#1E426F" BorderThickness="1" CornerRadius="7" Padding="7,2" Margin="10,0,0,0" VerticalAlignment="Center">
-            <TextBlock x:Name="HeaderVer" Text="v1.8" FontSize="10.5" FontWeight="SemiBold" Foreground="#7CC8FF"/>
+            <TextBlock x:Name="HeaderVer" Text="v1.9" FontSize="10.5" FontWeight="SemiBold" Foreground="#7CC8FF"/>
           </Border>
         </StackPanel>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
@@ -704,7 +704,7 @@
                   <StackPanel Orientation="Horizontal">
                     <TextBlock x:Name="SettingsHeading" Text="设置" FontSize="24" FontWeight="SemiBold" Foreground="#F5F7FA"/>
                     <Border Background="#11223A" BorderBrush="#1E426F" BorderThickness="1" CornerRadius="7" Padding="7,2" Margin="9,5,0,0" VerticalAlignment="Center">
-                      <TextBlock Text="v1.8" FontSize="10.5" FontWeight="SemiBold" Foreground="#7CC8FF"/>
+                      <TextBlock Text="v1.9" FontSize="10.5" FontWeight="SemiBold" Foreground="#7CC8FF"/>
                     </Border>
                   </StackPanel>
                   <TextBlock x:Name="SettingsSubheading" Text="界面语言、软件更新与支持作者" FontSize="12" Foreground="#8B96AB" Margin="0,2,0,0"/>
@@ -840,7 +840,7 @@
                         </StackPanel>
                       </StackPanel>
                       <Border Grid.Column="1" Background="#11223A" BorderBrush="#1E426F" BorderThickness="1" CornerRadius="7" Padding="8,3" VerticalAlignment="Top">
-                        <TextBlock x:Name="UpdateBadge" Text="v1.8" FontSize="10.5" FontWeight="SemiBold" Foreground="#7CC8FF"/>
+                        <TextBlock x:Name="UpdateBadge" Text="v1.9" FontSize="10.5" FontWeight="SemiBold" Foreground="#7CC8FF"/>
                       </Border>
                     </Grid>
 
@@ -882,7 +882,7 @@
                       <TextBlock Text="&#xE7F8;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <StackPanel Grid.Column="1" Margin="11,0,0,0" VerticalAlignment="Center">
-                      <TextBlock Text="DuoCast v1.8" FontSize="13.5" FontWeight="SemiBold" Foreground="#F0F4F9"/>
+                      <TextBlock Text="DuoCast v1.9" FontSize="13.5" FontWeight="SemiBold" Foreground="#F0F4F9"/>
                       <TextBlock Text="把闲置笔记本变成真正的无线副屏 · Apache-2.0 开源" FontSize="11" Foreground="#8792A8" Margin="0,3,0,0" TextWrapping="Wrap"/>
                       <Grid Margin="0,8,0,0">
                         <Grid.ColumnDefinitions>
