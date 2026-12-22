@@ -21,7 +21,7 @@ import Foundation
 
 // MARK: - App language & version
 
-let duocastVersion = "1.10"
+let duocastVersion = "1.10.1"
 let duocastRepoURL = URL(string: "https://github.com/mixsad/DuoCast")!
 let duocastIssuesURL = URL(string: "https://github.com/mixsad/DuoCast/issues/new")!
 let duocastLatestReleaseAPI = URL(string: "https://api.github.com/repos/mixsad/DuoCast/releases/latest")!
@@ -372,7 +372,7 @@ enum SelfIdentity {
         let w = Int(CGDisplayPixelsWide(CGMainDisplayID()))
         let h = Int(CGDisplayPixelsHigh(CGMainDisplayID()))
         let hdrOn = UserDefaults.standard.bool(forKey: "receiverHDR")
-        return "{\"v\":1,\"app\":\"DuoCast Mac\",\"ver\":\"1.10\",\"id\":\"\(deviceId)\",\"name\":\"\(esc(hostName))\",\"model\":\"\(esc(model))\",\"ip\":\"\(localIPv4())\",\"port\":47777,\"discoverPort\":47779,\"width\":\(w),\"height\":\(h),\"refresh\":\(displayRefresh),\"monitors\":\(max(1, Int(count))),\"gpu\":\"\(esc(gpuName))\",\"hwdec\":true,\"busy\":\(busy ? "true" : "false"),\"hdr\":true,\"hdrEnabled\":\(hdrOn ? "true" : "false"),\"hdrDisplay\":\(hdrDisplayCapable ? "true" : "false"),\"hdrCodecs\":\"hevc-main10\",\"dv\":false}"
+        return "{\"v\":1,\"app\":\"DuoCast Mac\",\"ver\":\"1.10.1\",\"id\":\"\(deviceId)\",\"name\":\"\(esc(hostName))\",\"model\":\"\(esc(model))\",\"ip\":\"\(localIPv4())\",\"port\":47777,\"discoverPort\":47779,\"width\":\(w),\"height\":\(h),\"refresh\":\(displayRefresh),\"monitors\":\(max(1, Int(count))),\"gpu\":\"\(esc(gpuName))\",\"hwdec\":true,\"busy\":\(busy ? "true" : "false"),\"hdr\":true,\"hdrEnabled\":\(hdrOn ? "true" : "false"),\"hdrDisplay\":\(hdrDisplayCapable ? "true" : "false"),\"hdrCodecs\":\"hevc-main10\",\"dv\":false}"
     }
 }
 
@@ -2439,14 +2439,27 @@ final class UpdateManager: NSObject, ObservableObject, URLSessionDownloadDelegat
                     let remote = Self.versionParts(version)
                     let local = Self.versionParts(self.currentVersion)
                     if Self.compare(remote, local) > 0 {
-                        let chosen = assets.first { item in
+                        // v1.10.1 起 macOS 按芯片架构分别打包，更新时只选择与当前进程匹配的安装包；
+                        // 旧版 Universal 包（文件名不含架构标记）继续作为兼容回退。
+                        let macAssets = assets.filter { item in
                             let name = (item["name"] as? String ?? "").lowercased()
                             return name.contains("macos") && name.hasSuffix(".zip")
-                        } ?? assets.first { ($0["name"] as? String ?? "").lowercased().hasSuffix(".zip") }
+                        }
+                        let chosen = macAssets.first { item in
+                            let name = (item["name"] as? String ?? "").lowercased()
+#if arch(arm64)
+                            return name.contains("applesilicon") || name.contains("arm64")
+#else
+                            return name.contains("intel") || name.contains("x86_64") || name.contains("x64")
+#endif
+                        } ?? macAssets.first { item in
+                            let name = (item["name"] as? String ?? "").lowercased()
+                            return !name.contains("applesilicon") && !name.contains("intel") && !name.contains("arm64") && !name.contains("x86_64")
+                        }
                         guard let asset = chosen,
                               let rawURL = asset["browser_download_url"] as? String,
                               let downloadURL = URL(string: rawURL) else {
-                            self.fail(L("该版本没有可用的 macOS 更新包", "This release has no macOS package available"))
+                            self.fail(L("该版本没有适用于当前 Mac 芯片的 macOS 更新包", "This release has no macOS package for this Mac's chip"))
                             return
                         }
                         let size = Int64(asset["size"] as? Int ?? 0)

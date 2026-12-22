@@ -18,7 +18,13 @@ cd macos
 
 cd gui
 ./setup_signing_cert.sh   # one-time: create and trust "DuoCast Local Signer"
-./build_app.sh            # outputs ../DuoCast.app (Universal app bundle with GUI + kernels + icon)
+./build_app.sh            # outputs ../DuoCast.app (Universal staging bundle with GUI + kernels + icon)
+
+cd ..
+./package_release.sh /tmp/duocast-release
+# -> DuoCast-v<ver>-macOS-AppleSilicon.zip  (arm64 only, unzips to DuoCast.app)
+# -> DuoCast-v<ver>-macOS-Intel.zip         (x86_64 only, unzips to DuoCast.app)
+# Do NOT publish the Universal staging DuoCast.app as a single combined macOS zip.
 ```
 
 Both native build scripts compile `arm64` and `x86_64` slices separately and merge them with
@@ -40,8 +46,9 @@ and Accessibility permissions survive rebuilds. Without it, the script falls bac
 |---|---|
 | `duocast_sender.m` | Virtual display + capture + VideoToolbox encode (hardware→software fallback on Intel) + NEON/SSE2 frame-diff + UDP transport |
 | `duocast-receiver.mm` | Receive Windows desktop, VideoToolbox decode, display layer, real GPU name in discovery |
-| `gui/DuoCastApp.swift` | SwiftUI console (discovery, pairing, v1.10 Settings with 中文/English switching, in-app GitHub Releases updater, GitHub issue link, WeChat tip panel, logs, GitHub footer, Metal GPU name detection) |
-| `gui/build_app.sh` | Compiles the console, rebuilds the `.icns` from the icon master when needed, assembles the app bundle, signs it |
+| `gui/DuoCastApp.swift` | SwiftUI console (discovery, pairing, v1.10.1 Settings with 中文/English switching, in-app GitHub Releases updater, GitHub issue link, WeChat tip panel, logs, GitHub footer, Metal GPU name detection) |
+| `gui/build_app.sh` | Compiles the console, rebuilds the `.icns` from the icon master when needed, assembles the Universal staging app bundle, signs it |
+| `package_release.sh` | Splits the Universal staging app into separate arm64 (`AppleSilicon`) and x86_64 (`Intel`) apps and GitHub release zips |
 | `gui/icon_1024.png` | 1024×1024 icon master (transparent margin, used by README and to derive `AppIcon.icns`) |
 | `gui/AppIcon.icns` | macOS app icon generated from `icon_1024.png` |
 | `gui/github_mark.png` | GitHub mark used in the in-app footer link |

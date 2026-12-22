@@ -891,7 +891,7 @@ static std::string BuildDiscoveryJson() {
     std::string model = SysctlStr("hw.model");
     char j[1024];
     snprintf(j, sizeof(j),
-        "{\"v\":1,\"app\":\"DuoCast Mac\",\"ver\":\"1.10\",\"id\":\"%s\",\"name\":\"%s\",\"model\":\"%s\","
+        "{\"v\":1,\"app\":\"DuoCast Mac\",\"ver\":\"1.10.1\",\"id\":\"%s\",\"name\":\"%s\",\"model\":\"%s\","
         "\"ip\":\"%s\",\"port\":%d,\"discoverPort\":%d,\"width\":%d,\"height\":%d,\"refresh\":%d,\"monitors\":%u,"
         "\"gpu\":\"%s\",\"hwdec\":true,\"busy\":%s,"
         "\"hdr\":true,\"hdrEnabled\":%s,\"hdrDisplay\":%s,\"hdrMaxNits\":%.0f,\"hdrCodecs\":\"hevc-main10\",\"dv\":false}",
