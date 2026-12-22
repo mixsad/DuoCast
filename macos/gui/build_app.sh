@@ -26,7 +26,7 @@ build_gui_slice() {
   local arch="$1"
   xcrun --sdk macosx swiftc -O -parse-as-library \
     -target "${arch}-apple-macos14.0" -sdk "$SDK" \
-    -framework SwiftUI -framework AppKit -framework Metal -framework CoreGraphics \
+    -framework SwiftUI -framework AppKit -framework Metal -framework CoreGraphics -framework SystemConfiguration \
     -o "$TMP/DuoCast-$arch" "$GUI_DIR/DuoCastApp.swift"
 }
 
@@ -69,8 +69,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
     <key>CFBundleName</key><string>DuoCast</string>
     <key>CFBundleDisplayName</key><string>DuoCast</string>
     <key>CFBundleIdentifier</key><string>com.duocast.control</string>
-    <key>CFBundleVersion</key><string>1.10.1</string>
-    <key>CFBundleShortVersionString</key><string>1.10.1</string>
+    <key>CFBundleVersion</key><string>1.11.0</string>
+    <key>CFBundleShortVersionString</key><string>1.11.0</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleExecutable</key><string>DuoCast</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>

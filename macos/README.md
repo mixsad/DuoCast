@@ -44,9 +44,9 @@ and Accessibility permissions survive rebuilds. Without it, the script falls bac
 
 | Path | Purpose |
 |---|---|
-| `duocast_sender.m` | Virtual display + capture + VideoToolbox encode (hardware→software fallback on Intel) + NEON/SSE2 frame-diff + UDP transport |
+| `duocast_sender.m` | Virtual display + capture + VideoToolbox encode (hardware→software fallback on Intel) + NEON/SSE2 frame-diff + UDP transport + `--bind-ip` wired egress binding |
 | `duocast-receiver.mm` | Receive Windows desktop, VideoToolbox decode, display layer, real GPU name in discovery |
-| `gui/DuoCastApp.swift` | SwiftUI console (discovery, pairing, v1.10.1 Settings with 中文/English switching, in-app GitHub Releases updater, GitHub issue link, WeChat tip panel, logs, GitHub footer, Metal GPU name detection) |
+| `gui/DuoCastApp.swift` | SwiftUI console (wired-first discovery with Thunderbolt Bridge / USB NIC detection, pairing, v1.11 Settings with 中文/English switching, in-app GitHub Releases updater, GitHub issue link, WeChat tip panel, logs, GitHub footer, Metal GPU name detection) |
 | `gui/build_app.sh` | Compiles the console, rebuilds the `.icns` from the icon master when needed, assembles the Universal staging app bundle, signs it |
 | `package_release.sh` | Splits the Universal staging app into separate arm64 (`AppleSilicon`) and x86_64 (`Intel`) apps and GitHub release zips |
 | `gui/icon_1024.png` | 1024×1024 icon master (transparent margin, used by README and to derive `AppIcon.icns`) |
@@ -62,3 +62,19 @@ can get stuck on a folder-permission prompt.
 
 `build_app.sh` 生成的 `DuoCast.app` 位于 `macos/` 的上一级目录。请先移动到「应用程序」再运行；
 macOS 会保护「桌面」目录，从桌面路径启动可能导致文件夹授权弹窗卡住。
+
+## Wired link / 有线连接
+
+DuoCast relies on an IP network provided by macOS and Windows: a Thunderbolt / USB4 cable
+(Thunderbolt Bridge, usually `bridge0`), a USB-C / USB Ethernet adapter with a cable, or USB
+network sharing (RNDIS/NCM). A plain USB-C charging/data cable does not create a network by
+itself. Discovery enumerates every active IPv4 interface; replies advertise the IP of the
+interface that received the request, and a device answering over both Wi-Fi and wired is kept
+on its wired address. The sender receives `--bind-ip <local-ip>` from the console so TCP control
+and UDP video leave through the wired NIC. Device rows show a Wired / Wi-Fi badge.
+
+DuoCast 使用系统已提供的 IP 网络：Thunderbolt / USB4 线（Thunderbolt Bridge，通常是 `bridge0`）、
+USB-C 转以太网网卡加网线，或 USB 网络共享（RNDIS/NCM）；普通 USB-C 充电/数据线不会自动组网。
+发现会遍历所有启用的 IPv4 接口，应答返回请求来源接口的本机 IP；同一设备同时经 Wi-Fi 与有线
+应答时优先使用有线地址。控制台给发送端传入 `--bind-ip <本机 IP>`，强制 TCP 控制与 UDP 视频
+走有线网卡；设备列表显示「有线」/「Wi-Fi」徽标。详细接法与防火墙说明见根目录 README。

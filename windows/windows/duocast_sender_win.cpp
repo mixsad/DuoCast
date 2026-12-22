@@ -49,6 +49,7 @@ using Microsoft::WRL::ComPtr;
 
 // ---------------------------------------------------------------- config / logging
 static std::string gHost = "192.168.3.19";
+static std::string gBindIp;              // --bind-ip：指定出口网卡 IP（有线/雷电直连时避免误走 Wi-Fi）
 static int gPort = 47777;
 static int gFps = 60;
 static int gBitrateMbps = 40;
@@ -291,12 +292,30 @@ static bool waitTcpHello(int timeoutMs, uint8_t hello[6]) {
     return got >= 6 && !memcmp(hello, "DCU1", 4);
 }
 
+// 把 socket 绑定到指定本机网卡 IP，确保双网卡机器走有线/指定链路
+static bool bindLocalSocket(SOCKET s) {
+    if (gBindIp.empty()) return true;
+    sockaddr_in la = {};
+    la.sin_family = AF_INET;
+    la.sin_port = 0;
+    if (inet_pton(AF_INET, gBindIp.c_str(), &la.sin_addr) != 1) {
+        Log("[!] --bind-ip invalid IPv4: %s", gBindIp.c_str());
+        return false;
+    }
+    if (bind(s, (const sockaddr*)&la, sizeof(la)) == SOCKET_ERROR) {
+        Log("[!] bind local ip %s failed err=%d", gBindIp.c_str(), WSAGetLastError());
+        return false;
+    }
+    return true;
+}
+
 static bool setupTransport(const char* ip) {
     SOCKADDR_IN sa = {};
     sa.sin_family = AF_INET; sa.sin_port = htons((u_short)gPort);
     if (inet_pton(AF_INET, ip, &sa.sin_addr) != 1) { Log("invalid host ip: %s", ip); return false; }
     gTcp = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (gTcp == INVALID_SOCKET) { Log("tcp socket failed"); return false; }
+    if (!bindLocalSocket(gTcp)) { return false; }
     int flag = 1; setsockopt(gTcp, IPPROTO_TCP, TCP_NODELAY, (const char*)&flag, sizeof(flag));
     // 连接超时
     u_long nb = 1; ioctlsocket(gTcp, FIONBIO, &nb);
@@ -321,13 +340,15 @@ static bool setupTransport(const char* ip) {
         // fallback：UDP DCQ1 探测
         SOCKET probe = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
         if (probe != INVALID_SOCKET) {
-            DWORD tvms = 300; setsockopt(probe, SOL_SOCKET, SO_RCVTIMEO, (const char*)&tvms, sizeof(tvms));
-            uint8_t q[4] = { 'D', 'C', 'Q', '1' }, a[16];
-            for (int i = 0; i < 12 && !ok; i++) {
-                sendto(probe, (const char*)q, 4, 0, (sockaddr*)&sa, sizeof(sa));
-                sockaddr_in from; int fl = sizeof(from);
-                int r = recvfrom(probe, (char*)a, sizeof(a), 0, (sockaddr*)&from, &fl);
-                if (r >= 6 && !memcmp(a, "DCU1", 4)) { memcpy(hello, a, 6); ok = true; }
+            if (bindLocalSocket(probe)) {
+                DWORD tvms = 300; setsockopt(probe, SOL_SOCKET, SO_RCVTIMEO, (const char*)&tvms, sizeof(tvms));
+                uint8_t q[4] = { 'D', 'C', 'Q', '1' }, a[16];
+                for (int i = 0; i < 12 && !ok; i++) {
+                    sendto(probe, (const char*)q, 4, 0, (sockaddr*)&sa, sizeof(sa));
+                    sockaddr_in from; int fl = sizeof(from);
+                    int r = recvfrom(probe, (char*)a, sizeof(a), 0, (sockaddr*)&from, &fl);
+                    if (r >= 6 && !memcmp(a, "DCU1", 4)) { memcpy(hello, a, 6); ok = true; }
+                }
             }
             closesocket(probe);
         }
@@ -335,6 +356,9 @@ static bool setupTransport(const char* ip) {
     if (ok) {
         int udpPort = hello[4] | (hello[5] << 8);
         gUdp = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+        if (gUdp != INVALID_SOCKET) {
+            if (!bindLocalSocket(gUdp)) { closesocket(gUdp); gUdp = INVALID_SOCKET; }
+        }
         if (gUdp != INVALID_SOCKET) {
             sockaddr_in ua = sa; ua.sin_port = htons((uint16_t)udpPort);
             if (connect(gUdp, (sockaddr*)&ua, sizeof(ua)) == 0) {
@@ -1414,6 +1438,7 @@ int main(int argc, char** argv) {
     timeBeginPeriod(1);
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--host") && i + 1 < argc) gHost = argv[++i];
+        else if (!strcmp(argv[i], "--bind-ip") && i + 1 < argc) gBindIp = argv[++i];
         else if (!strcmp(argv[i], "--port") && i + 1 < argc) gPort = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--fps") && i + 1 < argc) gFps = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--bitrate") && i + 1 < argc) gBitrateMbps = atoi(argv[++i]);
@@ -1428,8 +1453,8 @@ int main(int argc, char** argv) {
     }
     if (gFps < 15) gFps = 60; if (gFps > 144) gFps = 144;
     if (gBitrateMbps < 5) gBitrateMbps = 40;
-    Log("DuoCast Windows Sender starting: host=%s port=%d fps=%d bitrate=%dMbps monitor=%d res=%dx%d hdr=%d",
-        gHost.c_str(), gPort, gFps, gBitrateMbps, gMonitor, gReqW, gReqH, gHdr);
+    Log("DuoCast Windows Sender starting: host=%s bind-ip=%s port=%d fps=%d bitrate=%dMbps monitor=%d res=%dx%d hdr=%d",
+        gHost.c_str(), gBindIp.empty() ? "(auto)" : gBindIp.c_str(), gPort, gFps, gBitrateMbps, gMonitor, gReqW, gReqH, gHdr);
 
     WSADATA wsa; WSAStartup(MAKEWORD(2, 2), &wsa);
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);

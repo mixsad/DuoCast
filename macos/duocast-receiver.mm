@@ -247,6 +247,23 @@ static std::string LocalIPv4() {
     freeifaddrs(ifa);
     return !prefer.empty() ? prefer : (!fallback.empty() ? fallback : "127.0.0.1");
 }
+// 按请求来源选路，返回本机面向该对端的 IPv4（多网卡时可能是 Thunderbolt Bridge / USB 网卡）
+static std::string LocalIPv4ForPeer(const sockaddr_in& peer) {
+    int fd = socket(AF_INET, SOCK_DGRAM, 0);
+    if (fd < 0) return LocalIPv4();
+    sockaddr_in dst = peer;
+    dst.sin_port = htons((uint16_t)gDiscoverPort);
+    std::string ip = LocalIPv4();
+    if (connect(fd, (const sockaddr*)&dst, sizeof(dst)) == 0) {
+        sockaddr_in me = {}; socklen_t ml = sizeof(me);
+        if (getsockname(fd, (sockaddr*)&me, &ml) == 0) {
+            char b[64] = {}; inet_ntop(AF_INET, &me.sin_addr, b, sizeof(b));
+            if (b[0] && strcmp(b, "0.0.0.0") != 0) ip = b;
+        }
+    }
+    close(fd);
+    return ip;
+}
 static std::string DeviceId() {
     std::string hw = SysctlStr("IOPlatformUUID");
     if (hw.empty()) hw = SysctlStr("kern.uuid");
@@ -886,17 +903,17 @@ static void HandleTcpReadable() {
     }
 }
 
-static std::string BuildDiscoveryJson() {
+static std::string BuildDiscoveryJson(const std::string& ipOverride = "") {
     uint32_t count = 0; CGGetActiveDisplayList(0, nullptr, &count);
     std::string model = SysctlStr("hw.model");
     char j[1024];
     snprintf(j, sizeof(j),
-        "{\"v\":1,\"app\":\"DuoCast Mac\",\"ver\":\"1.10.1\",\"id\":\"%s\",\"name\":\"%s\",\"model\":\"%s\","
+        "{\"v\":1,\"app\":\"DuoCast Mac\",\"ver\":\"1.11.0\",\"id\":\"%s\",\"name\":\"%s\",\"model\":\"%s\","
         "\"ip\":\"%s\",\"port\":%d,\"discoverPort\":%d,\"width\":%d,\"height\":%d,\"refresh\":%d,\"monitors\":%u,"
         "\"gpu\":\"%s\",\"hwdec\":true,\"busy\":%s,"
         "\"hdr\":true,\"hdrEnabled\":%s,\"hdrDisplay\":%s,\"hdrMaxNits\":%.0f,\"hdrCodecs\":\"hevc-main10\",\"dv\":false}",
         DeviceId().c_str(), JsonEsc(HostName()).c_str(), JsonEsc(model).c_str(),
-        LocalIPv4().c_str(), gPort, gDiscoverPort,
+        (ipOverride.empty() ? LocalIPv4() : ipOverride).c_str(), gPort, gDiscoverPort,
         (int)CGDisplayPixelsWide(CGMainDisplayID()), (int)CGDisplayPixelsHigh(CGMainDisplayID()), MainDisplayRefresh(),
         count > 0 ? count : 1, JsonEsc(GpuName()).c_str(), gClientFd >= 0 ? "true" : "false",
         gHdrEnabled ? "true" : "false", gHdrScreenAvailable ? "true" : "false", gHdrPeakNits);
@@ -998,7 +1015,7 @@ static void NetworkThread() {
                     ssize_t n = recvfrom(gDiscFd, buf, sizeof(buf), 0, (sockaddr*)&from, &fl);
                     if (n < 0) break;
                     if (n >= 5 && !memcmp(buf, "DCDQ1", 5)) {
-                        std::string json = BuildDiscoveryJson();
+                        std::string json = BuildDiscoveryJson(LocalIPv4ForPeer(from));
                         std::string pkt = "DCDR1" + json;
                         sendto(gDiscFd, pkt.data(), pkt.size(), 0, (sockaddr*)&from, fl);
                     }

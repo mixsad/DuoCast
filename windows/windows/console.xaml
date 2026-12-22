@@ -376,7 +376,7 @@
           <TextBlock Text="DuoCast" FontSize="15" FontWeight="SemiBold" Foreground="#F5F7FA" Margin="10,0,0,0" VerticalAlignment="Center"/>
           <TextBlock x:Name="HeaderSub" Text="Windows 控制台" FontSize="12.5" Foreground="#8C96AA" Margin="8,0,0,0" VerticalAlignment="Center"/>
           <Border Background="#11223A" BorderBrush="#1E426F" BorderThickness="1" CornerRadius="7" Padding="7,2" Margin="10,0,0,0" VerticalAlignment="Center">
-            <TextBlock x:Name="HeaderVer" Text="v1.10.1" FontSize="10.5" FontWeight="SemiBold" Foreground="#7CC8FF"/>
+            <TextBlock x:Name="HeaderVer" Text="v1.11.0" FontSize="10.5" FontWeight="SemiBold" Foreground="#7CC8FF"/>
           </Border>
         </StackPanel>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
@@ -420,8 +420,8 @@
         </Grid.ColumnDefinitions>
         <StackPanel VerticalAlignment="Center">
           <TextBlock Text="WIRELESS DISPLAY  ·  MAC  ↔  WINDOWS" FontSize="10.5" FontWeight="Bold" Foreground="#64D2FF"/>
-          <TextBlock Text="让电脑互为无线副屏" FontSize="26" FontWeight="SemiBold" Foreground="#F5F7FA" Margin="0,5,0,0"/>
-          <TextBlock Text="同一 Wi-Fi 自动发现 · 硬件编解码 · 最高 120Hz · HDR10 双向传输" FontSize="12.5" Foreground="#8B96AB" Margin="0,6,0,0"/>
+          <TextBlock Text="让闲置电脑互为副屏" FontSize="26" FontWeight="SemiBold" Foreground="#F5F7FA" Margin="0,5,0,0"/>
+          <TextBlock Text="Wi-Fi / 有线自动发现 · 硬件编解码 · 最高 120Hz · HDR10 双向传输" FontSize="12.5" Foreground="#8B96AB" Margin="0,6,0,0"/>
         </StackPanel>
         <Border Grid.Column="1" Background="#0F1521" BorderBrush="#242F43" BorderThickness="1" CornerRadius="14" Padding="4" VerticalAlignment="Center">
           <StackPanel Orientation="Horizontal">
@@ -452,7 +452,7 @@
                   <Ellipse Width="6" Height="6" Fill="#64D2FF" VerticalAlignment="Center"/>
                   <TextBlock Text="MAC → WINDOWS" FontSize="10.5" FontWeight="Bold" Foreground="#64D2FF" Margin="7,0,0,0"/>
                 </StackPanel>
-                <TextBlock Text="把 Mac 变成无线副屏" FontSize="24" FontWeight="SemiBold" Foreground="#F5F7FA" Margin="0,7,0,0"/>
+                <TextBlock Text="把 Mac 变成副屏" FontSize="24" FontWeight="SemiBold" Foreground="#F5F7FA" Margin="0,7,0,0"/>
                 <TextBlock Text="点击启动后，这台电脑会等待同一局域网内的 Mac 发起投屏；默认以窗口显示，不会盖住你正在做的事。" FontSize="12.5" Foreground="#929DB2" TextWrapping="Wrap" LineHeight="19" Margin="0,7,0,0"/>
               </StackPanel>
 
@@ -554,7 +554,7 @@
             <Border Background="#0E1624" BorderBrush="#1E3149" BorderThickness="1" CornerRadius="14" Margin="0,10,0,0" Padding="14,11">
               <StackPanel Orientation="Horizontal">
                 <TextBlock Text="&#xE946;" FontFamily="Segoe MDL2 Assets" FontSize="14" Foreground="#5AB2FF" VerticalAlignment="Top" Margin="0,2,9,0"/>
-                <TextBlock Text="首次接收时，请在 Windows 防火墙中允许 DuoCast 通过专用网络。Mac 端会自动发现这台电脑，无需手动填写 IP。" FontSize="11.5" Foreground="#8A97AD" TextWrapping="Wrap" Width="320" LineHeight="18"/>
+                <TextBlock Text="首次接收时，请允许 DuoCast 通过 Windows 防火墙（专用网络）。有线直连若被识别为「公用网络」，请改为专用网络或手动填写 IP。" FontSize="11.5" Foreground="#8A97AD" TextWrapping="Wrap" Width="320" LineHeight="18"/>
               </StackPanel>
             </Border>
           </StackPanel>
@@ -586,7 +586,7 @@
                     <TextBlock Text="WINDOWS → MAC" FontSize="10.5" FontWeight="Bold" Foreground="#3DDC84" Margin="7,0,0,0"/>
                   </StackPanel>
                   <TextBlock Text="把 Windows 投到 Mac" FontSize="24" FontWeight="SemiBold" Foreground="#F5F7FA" Margin="0,7,0,0"/>
-                  <TextBlock Text="选择一台在线的 Mac，把当前桌面作为它的无线扩展屏。" FontSize="12.5" Foreground="#929DB2" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                  <TextBlock Text="选择一台在线的 Mac，把当前桌面作为它的扩展屏。" FontSize="12.5" Foreground="#929DB2" TextWrapping="Wrap" Margin="0,6,0,0"/>
                 </StackPanel>
                 <Button Grid.Column="1" x:Name="BtnRefresh" Style="{StaticResource GhostBtn}" Content="刷新列表" VerticalAlignment="Bottom"/>
               </Grid>
@@ -605,7 +605,7 @@
                         <TextBlock Text="&#xE701;" FontFamily="Segoe MDL2 Assets" FontSize="22" Foreground="#5FAEFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                       </Border>
                       <TextBlock Text="正在寻找附近的 Mac" FontSize="14.5" FontWeight="SemiBold" Foreground="#E6EBF3" HorizontalAlignment="Center" Margin="0,12,0,0"/>
-                      <TextBlock Text="请在 Mac 上打开 DuoCast 并进入「接收 Windows 画面」。同一 Wi-Fi 下会自动出现在这里。" FontSize="11.5" Foreground="#8490A6" TextWrapping="Wrap" TextAlignment="Center" Width="360" Margin="0,7,0,0" LineHeight="18"/>
+                      <TextBlock Text="请在 Mac 上打开 DuoCast 并进入「接收 Windows 画面」。同一局域网（Wi-Fi 或有线）下会自动出现在这里。" FontSize="11.5" Foreground="#8490A6" TextWrapping="Wrap" TextAlignment="Center" Width="360" Margin="0,7,0,0" LineHeight="18"/>
                     </StackPanel>
                   </Border>
                 </Grid>
@@ -694,7 +694,7 @@
                   <StackPanel Orientation="Horizontal">
                     <TextBlock x:Name="SettingsHeading" Text="设置" FontSize="24" FontWeight="SemiBold" Foreground="#F5F7FA"/>
                     <Border Background="#11223A" BorderBrush="#1E426F" BorderThickness="1" CornerRadius="7" Padding="7,2" Margin="9,5,0,0" VerticalAlignment="Center">
-                      <TextBlock Text="v1.10.1" FontSize="10.5" FontWeight="SemiBold" Foreground="#7CC8FF"/>
+                      <TextBlock Text="v1.11.0" FontSize="10.5" FontWeight="SemiBold" Foreground="#7CC8FF"/>
                     </Border>
                   </StackPanel>
                   <TextBlock x:Name="SettingsSubheading" Text="界面语言、软件更新与支持作者" FontSize="12" Foreground="#8B96AB" Margin="0,2,0,0"/>
@@ -830,7 +830,7 @@
                         </StackPanel>
                       </StackPanel>
                       <Border Grid.Column="1" Background="#11223A" BorderBrush="#1E426F" BorderThickness="1" CornerRadius="7" Padding="8,3" VerticalAlignment="Top">
-                        <TextBlock x:Name="UpdateBadge" Text="v1.10.1" FontSize="10.5" FontWeight="SemiBold" Foreground="#7CC8FF"/>
+                        <TextBlock x:Name="UpdateBadge" Text="v1.11.0" FontSize="10.5" FontWeight="SemiBold" Foreground="#7CC8FF"/>
                       </Border>
                     </Grid>
 
@@ -864,8 +864,8 @@
                     </Grid.ColumnDefinitions>
                     <Image x:Name="AboutIcon" Grid.Column="0" Width="38" Height="38" VerticalAlignment="Top" Margin="0,2,0,0" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
                     <StackPanel Grid.Column="1" Margin="11,0,0,0" VerticalAlignment="Center">
-                      <TextBlock Text="DuoCast v1.10.1" FontSize="13.5" FontWeight="SemiBold" Foreground="#F0F4F9"/>
-                      <TextBlock Text="把闲置笔记本变成真正的无线副屏 · Apache-2.0 开源" FontSize="11" Foreground="#8792A8" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                      <TextBlock Text="DuoCast v1.11.0" FontSize="13.5" FontWeight="SemiBold" Foreground="#F0F4F9"/>
+                      <TextBlock Text="把闲置笔记本变成真正的副屏 · Apache-2.0 开源" FontSize="11" Foreground="#8792A8" Margin="0,3,0,0" TextWrapping="Wrap"/>
                       <Grid Margin="0,8,0,0">
                         <Grid.ColumnDefinitions>
                           <ColumnDefinition Width="*"/>

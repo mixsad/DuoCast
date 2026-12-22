@@ -48,6 +48,8 @@ namespace DuoCastConsole
         public string Gpu = "";
         public bool Busy = false;
         public bool Hdr = false;
+        public bool LinkWired = false;
+        public string LinkName = "";
         public DateTime LastSeen = DateTime.Now;
     }
 
@@ -94,7 +96,7 @@ namespace DuoCastConsole
     {
         private const int kDiscoveryPort = 47779;
         private const int kDefaultPort = 47777;
-        private const string kVersion = "1.10.1";
+        private const string kVersion = "1.11.0";
         private const string kGitHubUrl = "https://github.com/mixsad/DuoCast";
         private const string kIssuesUrl = "https://github.com/mixsad/DuoCast/issues/new";
         private const string kLatestReleaseApi = "https://api.github.com/repos/mixsad/DuoCast/releases/latest";
@@ -264,11 +266,11 @@ namespace DuoCastConsole
             switch (zh)
             {
                 case "Windows 控制台": return "Windows Console";
-                case "让电脑互为无线副屏": return "Turn your computers into wireless second screens";
-                case "同一 Wi-Fi 自动发现 · 硬件编解码 · 最高 120Hz · HDR10 双向传输": return "Same Wi-Fi auto-discovery · Hardware codecs · Up to 120Hz · Bidirectional HDR10";
+                case "让闲置电脑互为副屏": return "Turn idle computers into second screens";
+                case "Wi-Fi / 有线自动发现 · 硬件编解码 · 最高 120Hz · HDR10 双向传输": return "Wi-Fi / wired auto-discovery · Hardware codecs · Up to 120Hz · Bidirectional HDR10";
                 case "接收 Mac 画面": return "Receive from Mac";
                 case "投屏到 Mac": return "Cast to Mac";
-                case "把 Mac 变成无线副屏": return "Use this PC as a wireless second screen";
+                case "把 Mac 变成副屏": return "Use this PC as a second screen";
                 case "点击启动后，这台电脑会等待同一局域网内的 Mac 发起投屏；默认以窗口显示，不会盖住你正在做的事。": return "Once started, this PC waits for a Mac on the same network to cast here. It opens in a window by default so it never covers what you are doing.";
                 case "分辨率": return "Resolution";
                 case "实时帧率": return "Live FPS";
@@ -287,12 +289,12 @@ namespace DuoCastConsole
                 case "局域网 IP": return "LAN IP";
                 case "设备 ID": return "Device ID";
                 case "机型": return "Model";
-                case "首次接收时，请在 Windows 防火墙中允许 DuoCast 通过专用网络。Mac 端会自动发现这台电脑，无需手动填写 IP。": return "On first receive, allow DuoCast through Windows Firewall on private networks. The Mac discovers this PC automatically — no IP needed.";
+                case "首次接收时，请允许 DuoCast 通过 Windows 防火墙（专用网络）。有线直连若被识别为「公用网络」，请改为专用网络或手动填写 IP。": return "On first receive, allow DuoCast through Windows Firewall (private networks). If a wired link is detected as a public network, switch it to Private or enter the IP manually.";
                 case "把 Windows 投到 Mac": return "Cast Windows to Mac";
-                case "选择一台在线的 Mac，把当前桌面作为它的无线扩展屏。": return "Select an online Mac and use this desktop as its wireless extended display.";
+                case "选择一台在线的 Mac，把当前桌面作为它的扩展屏。": return "Select an online Mac and use this desktop as its extended display.";
                 case "刷新列表": return "Refresh";
                 case "正在寻找附近的 Mac": return "Looking for nearby Macs";
-                case "请在 Mac 上打开 DuoCast 并进入「接收 Windows 画面」。同一 Wi-Fi 下会自动出现在这里。": return "Open DuoCast on your Mac and switch to “Receive from Windows”. It will appear here automatically on the same Wi-Fi.";
+                case "请在 Mac 上打开 DuoCast 并进入「接收 Windows 画面」。同一局域网（Wi-Fi 或有线）下会自动出现在这里。": return "Open DuoCast on your Mac and switch to “Receive from Windows”. It will appear here automatically on the same Wi-Fi or wired LAN.";
                 case "画质与编码": return "Quality & Encoding";
                 case "原生": return "Native";
                 case "帧率": return "Frame rate";
@@ -330,7 +332,7 @@ namespace DuoCastConsole
                 case "检查更新": return "Check for Updates";
                 case "发布说明": return "Release Notes";
                 case "打开文件夹": return "Open Folder";
-                case "把闲置笔记本变成真正的无线副屏 · Apache-2.0 开源": return "Turn an idle laptop into a true wireless second screen · Apache-2.0 open source";
+                case "把闲置笔记本变成真正的副屏 · Apache-2.0 开源": return "Turn an idle laptop into a true second screen · Apache-2.0 open source";
                 case "© 2026 mixsad · WPF / C++ · HDR10": return "© 2026 mixsad · WPF / C++ · HDR10";
                 case "GitHub 仓库": return "GitHub Repository";
             }
@@ -827,6 +829,104 @@ namespace DuoCastConsole
             catch { return "127.0.0.1"; }
         }
 
+        private static bool IsWiredNicType(NetworkInterfaceType t)
+        {
+            return t != NetworkInterfaceType.Wireless80211
+                && t != NetworkInterfaceType.Loopback
+                && t != NetworkInterfaceType.Tunnel;
+        }
+
+        private static string NicFriendlyName(NetworkInterface nic, bool wired)
+        {
+            string name = !string.IsNullOrEmpty(nic.Name) ? nic.Name : nic.Description;
+            try
+            {
+                if (wired && nic.Description != null &&
+                    nic.Description.IndexOf("Thunderbolt", StringComparison.OrdinalIgnoreCase) >= 0)
+                    return "Thunderbolt";
+            }
+            catch { }
+            return name == null ? "" : name;
+        }
+
+        // 按目标 IP 匹配同网段本机网卡，优先返回有线网卡；用于识别连接类型和发送端绑定出口网卡
+        private static bool TryFindLocalForPeer(IPAddress peer, out IPAddress local, out string linkName, out bool wired)
+        {
+            local = IPAddress.None; linkName = ""; wired = false;
+            if (peer == null) return false;
+            try
+            {
+                NetworkInterface[] nics = NetworkInterface.GetAllNetworkInterfaces();
+                bool haveWifi = false; IPAddress wifiIp = IPAddress.None; string wifiName = "";
+                foreach (NetworkInterface nic in nics)
+                {
+                    if (nic.OperationalStatus != OperationalStatus.Up) continue;
+                    if (nic.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
+                    IPInterfaceProperties props = nic.GetIPProperties();
+                    foreach (UnicastIPAddressInformation ua in props.UnicastAddresses)
+                    {
+                        if (ua.Address.AddressFamily != AddressFamily.InterNetwork) continue;
+                        if (ua.IPv4Mask == null) continue;
+                        byte[] pb = peer.GetAddressBytes();
+                        byte[] ab = ua.Address.GetAddressBytes();
+                        byte[] mb = ua.IPv4Mask.GetAddressBytes();
+                        if (pb.Length != 4 || ab.Length != 4 || mb.Length != 4) continue;
+                        bool match = true;
+                        for (int i = 0; i < 4; i++)
+                        {
+                            if ((pb[i] & mb[i]) != (ab[i] & mb[i])) { match = false; break; }
+                        }
+                        if (!match) continue;
+                        bool w = IsWiredNicType(nic.NetworkInterfaceType);
+                        string ln = NicFriendlyName(nic, w);
+                        if (w)
+                        {
+                            local = ua.Address; linkName = ln; wired = true;
+                            return true;
+                        }
+                        if (!haveWifi) { haveWifi = true; wifiIp = ua.Address; wifiName = ln; }
+                    }
+                }
+                if (haveWifi) { local = wifiIp; linkName = wifiName; wired = false; return true; }
+            }
+            catch { }
+            return false;
+        }
+
+        private static string FindLocalIpForPeer(string peerIp)
+        {
+            IPAddress peer;
+            if (!IPAddress.TryParse(peerIp, out peer)) return "";
+            IPAddress local; string ln; bool w;
+            if (!TryFindLocalForPeer(peer, out local, out ln, out w)) return "";
+            return local.ToString();
+        }
+
+        private static bool TryDescribeLinkForLocal(IPAddress localIp, out bool wired, out string linkName)
+        {
+            wired = false; linkName = "";
+            if (localIp == null) return false;
+            try
+            {
+                NetworkInterface[] nics = NetworkInterface.GetAllNetworkInterfaces();
+                foreach (NetworkInterface nic in nics)
+                {
+                    if (nic.OperationalStatus != OperationalStatus.Up) continue;
+                    IPInterfaceProperties props = nic.GetIPProperties();
+                    foreach (UnicastIPAddressInformation ua in props.UnicastAddresses)
+                    {
+                        if (ua.Address.AddressFamily != AddressFamily.InterNetwork) continue;
+                        if (!ua.Address.Equals(localIp)) continue;
+                        wired = IsWiredNicType(nic.NetworkInterfaceType);
+                        linkName = NicFriendlyName(nic, wired);
+                        return true;
+                    }
+                }
+            }
+            catch { }
+            return false;
+        }
+
         private static string GetGpuName()
         {
             try
@@ -887,7 +987,20 @@ namespace DuoCastConsole
             _localRefresh = GetRefreshRate();
 
             _locName.Text = _localName;
-            _locIp.Text = _localIp;
+            string localLinkLabel = "";
+            try
+            {
+                IPAddress localAddr;
+                if (IPAddress.TryParse(_localIp, out localAddr))
+                {
+                    bool localWired; string localLinkName;
+                    if (TryDescribeLinkForLocal(localAddr, out localWired, out localLinkName))
+                        localLinkLabel = localWired && !string.IsNullOrEmpty(localLinkName)
+                            ? " · " + localLinkName : " · Wi-Fi";
+                }
+            }
+            catch { }
+            _locIp.Text = _localIp + localLinkLabel;
             _locId.Text = _localId;
             _locModel.Text = _localModel;
             _localChip.Text = L("本机 · ", "This PC · ") + _localName;
@@ -1104,6 +1217,8 @@ namespace DuoCastConsole
 
             StringBuilder sb = new StringBuilder();
             sb.Append("--host ").Append(dev.Ip);
+            string bindIp = FindLocalIpForPeer(dev.Ip);
+            if (!string.IsNullOrEmpty(bindIp)) sb.Append(" --bind-ip ").Append(bindIp);
             sb.Append(" --port ").Append(dev.Port > 0 ? dev.Port : kDefaultPort);
             sb.Append(" --fps ").Append(fps);
             sb.Append(" --bitrate ").Append(rate);
@@ -1190,8 +1305,18 @@ namespace DuoCastConsole
             return s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "").Replace("\n", " ");
         }
 
-        private string BuildLocalJson()
+        private string BuildLocalJson(string requesterIp)
         {
+            string advIp = _localIp;
+            if (!string.IsNullOrEmpty(requesterIp))
+            {
+                IPAddress peer;
+                if (IPAddress.TryParse(requesterIp, out peer))
+                {
+                    IPAddress local; string ln; bool wiredToPeer;
+                    if (TryFindLocalForPeer(peer, out local, out ln, out wiredToPeer)) advIp = local.ToString();
+                }
+            }
             int w = _localW, h = _localH;
             StringBuilder sb = new StringBuilder();
             sb.Append("{");
@@ -1199,7 +1324,7 @@ namespace DuoCastConsole
             sb.Append("\"id\":\"").Append(JsonEsc(_localId)).Append("\",");
             sb.Append("\"name\":\"").Append(JsonEsc(_localName)).Append("\",");
             sb.Append("\"model\":\"").Append(JsonEsc(_localModel)).Append("\",");
-            sb.Append("\"ip\":\"").Append(JsonEsc(_localIp)).Append("\",");
+            sb.Append("\"ip\":\"").Append(JsonEsc(advIp)).Append("\",");
             sb.Append("\"port\":").Append(kDefaultPort).Append(",");
             sb.Append("\"discoverPort\":").Append(kDiscoveryPort).Append(",");
             sb.Append("\"width\":").Append(w).Append(",\"height\":").Append(h).Append(",");
@@ -1264,7 +1389,7 @@ namespace DuoCastConsole
                     {
                         if (_discoveryBound)
                         {
-                            string pkt = "DCDR1" + BuildLocalJson();
+                            string pkt = "DCDR1" + BuildLocalJson(from.Address.ToString());
                             byte[] outb = Encoding.UTF8.GetBytes(pkt);
                             try { _udp.Send(outb, outb.Length, from); } catch { }
                         }
@@ -1280,12 +1405,33 @@ namespace DuoCastConsole
                         bool isMac = d.Id.StartsWith("mac-", StringComparison.OrdinalIgnoreCase)
                             || d.App.IndexOf("Mac", StringComparison.OrdinalIgnoreCase) >= 0;
                         if (!isMac) continue;
-                        if (string.IsNullOrEmpty(d.Ip) || d.Ip == "0.0.0.0") d.Ip = from.Address.ToString();
+                        // 多网卡时用实际来源地址：JSON 里的 ip 可能固定写的是 Wi-Fi 地址，而应答是从有线接口收到的
+                        if (!from.Address.Equals(IPAddress.Loopback)) d.Ip = from.Address.ToString();
+                        else if (string.IsNullOrEmpty(d.Ip) || d.Ip == "0.0.0.0") d.Ip = from.Address.ToString();
+                        IPAddress localIp; string linkName; bool wired;
+                        if (TryFindLocalForPeer(from.Address, out localIp, out linkName, out wired))
+                        {
+                            d.LinkWired = wired; d.LinkName = linkName;
+                        }
+                        else
+                        {
+                            IPAddress jsonAddr;
+                            if (IPAddress.TryParse(d.Ip, out jsonAddr) && TryDescribeLinkForLocal(jsonAddr, out wired, out linkName))
+                            {
+                                d.LinkWired = wired; d.LinkName = linkName;
+                            }
+                        }
                         d.LastSeen = DateTime.Now;
                         lock (_devLock)
                         {
-                            _devices[d.Id] = d;
-                            _devicesDirty = true;
+                            DeviceInfo old;
+                            // 同一设备同时经 Wi-Fi 与有线应答时优先保留有线地址；也不让 Wi-Fi 刷新有线条目的存活时间
+                            bool keepWired = _devices.TryGetValue(d.Id, out old) && old.LinkWired && !d.LinkWired;
+                            if (!keepWired)
+                            {
+                                _devices[d.Id] = d;
+                                _devicesDirty = true;
+                            }
                         }
                     }
                 }
@@ -1456,8 +1602,10 @@ namespace DuoCastConsole
             string spec = d.Width > 0
                 ? string.Format("{0}×{1}", d.Width, d.Height) + (d.Refresh > 0 ? "@" + d.Refresh + "Hz" : "")
                 : "Mac";
-            return string.Format(L("已选择：{0} · {1} · {2}{3}", "Selected: {0} · {1} · {2}{3}"),
-                d.Name, d.Ip, spec, d.Hdr ? L(" · 支持 HDR10", " · HDR10 ready") : "");
+            string link = d.LinkWired ? L("有线", "Wired") : "Wi-Fi";
+            if (d.LinkWired && !string.IsNullOrEmpty(d.LinkName)) link += " · " + d.LinkName;
+            return string.Format(L("已选择：{0} · {1} · {2}{3} · {4}", "Selected: {0} · {1} · {2}{3} · {4}"),
+                d.Name, d.Ip, spec, d.Hdr ? L(" · 支持 HDR10", " · HDR10 ready") : "", link);
         }
 
         private void RebuildDeviceList()
@@ -1474,7 +1622,7 @@ namespace DuoCastConsole
                 return;
             }
             _emptyDevices.Visibility = Visibility.Collapsed;
-            _scanStatus.Text = string.Format(L("发现 {0} 台可投屏设备 · 同一 Wi-Fi 下自动刷新", "{0} castable device(s) found · auto-refreshing on the same Wi-Fi"), list.Count);
+            _scanStatus.Text = string.Format(L("发现 {0} 台可投屏设备 · 同一局域网（Wi-Fi / 有线）自动刷新", "{0} castable device(s) found · auto-refreshing over Wi-Fi / wired LAN"), list.Count);
             _scanDot.Fill = BrushFrom("#3DDC84");
 
             foreach (DeviceInfo dev in list)
@@ -1528,6 +1676,13 @@ namespace DuoCastConsole
                 tn.Text = dev.Name; tn.FontSize = 13.5; tn.FontWeight = FontWeights.SemiBold; tn.Foreground = BrushFrom("#F0F4F9");
                 tn.TextTrimming = TextTrimming.CharacterEllipsis;
                 titleRow.Children.Add(tn);
+                Border linkBadge = new Border();
+                linkBadge.Background = BrushFrom(dev.LinkWired ? "#123322" : "#182132");
+                linkBadge.CornerRadius = new CornerRadius(6);
+                linkBadge.Padding = new Thickness(6, 1, 6, 1); linkBadge.Margin = new Thickness(7, 0, 0, 0);
+                linkBadge.VerticalAlignment = VerticalAlignment.Center;
+                linkBadge.Child = new TextBlock { Text = dev.LinkWired ? L("有线", "Wired") : "Wi-Fi", FontSize = 9.5, FontWeight = FontWeights.SemiBold, Foreground = BrushFrom(dev.LinkWired ? "#6FE39A" : "#93A0B8") };
+                titleRow.Children.Add(linkBadge);
                 if (dev.Hdr)
                 {
                     Border hdrBadge = new Border();
@@ -1542,7 +1697,8 @@ namespace DuoCastConsole
                 string screen = dev.Width > 0
                     ? string.Format(" · {0}×{1}", dev.Width, dev.Height) + (dev.Refresh > 0 ? "@" + dev.Refresh + "Hz" : "")
                     : "";
-                ts.Text = string.Format("{0} · {1}{2}", model, dev.Ip, screen);
+                string linkSuffix = dev.LinkWired && !string.IsNullOrEmpty(dev.LinkName) ? " · " + dev.LinkName : "";
+                ts.Text = string.Format("{0} · {1}{2}{3}", model, dev.Ip, screen, linkSuffix);
                 ts.FontSize = 11; ts.Foreground = BrushFrom("#8792A8"); ts.Margin = new Thickness(0, 3, 0, 0);
                 ts.TextTrimming = TextTrimming.CharacterEllipsis;
                 sp.Children.Add(titleRow); sp.Children.Add(ts);

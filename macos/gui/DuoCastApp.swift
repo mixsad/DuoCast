@@ -18,10 +18,11 @@ import CoreGraphics
 import ApplicationServices
 import Darwin
 import Foundation
+import SystemConfiguration
 
 // MARK: - App language & version
 
-let duocastVersion = "1.10.1"
+let duocastVersion = "1.11.0"
 let duocastRepoURL = URL(string: "https://github.com/mixsad/DuoCast")!
 let duocastIssuesURL = URL(string: "https://github.com/mixsad/DuoCast/issues/new")!
 let duocastLatestReleaseAPI = URL(string: "https://api.github.com/repos/mixsad/DuoCast/releases/latest")!
@@ -103,13 +104,19 @@ struct DiscoveredDevice: Identifiable, Hashable {
     var busy: Bool
     var appVersion: String
     var hdr: Bool
+    var linkWired: Bool = false
+    var linkName: String = ""
     var lastSeen: Date
 
+    var linkLabel: String {
+        if linkWired { return linkName.isEmpty ? "有线" : "有线 · \(linkName)" }
+        return "Wi-Fi"
+    }
     var screenLabel: String {
         width > 0 && height > 0 ? "\(width)×\(height)@\(refresh)Hz" : "未知屏幕"
     }
     var detailLine: String {
-        var parts: [String] = [screenLabel]
+        var parts: [String] = [linkWired ? (linkName.isEmpty ? "有线" : "有线 · \(linkName)") : "Wi-Fi", screenLabel]
         if !gpu.isEmpty { parts.append(gpu) }
         parts.append(ip)
         if monitors > 1 { parts.append("共 \(monitors) 块屏") }
@@ -119,7 +126,8 @@ struct DiscoveredDevice: Identifiable, Hashable {
 
     func localizedDetailLine(_ language: AppLanguage) -> String {
         if language == .zh { return detailLine }
-        var parts: [String] = [width > 0 && height > 0 ? "\(width)×\(height)@\(refresh)Hz" : "Unknown display"]
+        var parts: [String] = [linkWired ? (linkName.isEmpty ? "Wired" : "Wired · \(linkName)") : "Wi-Fi",
+                               width > 0 && height > 0 ? "\(width)×\(height)@\(refresh)Hz" : "Unknown display"]
         if !gpu.isEmpty { parts.append(gpu) }
         parts.append(ip)
         if monitors > 1 { parts.append("\(monitors) displays") }
@@ -182,11 +190,73 @@ final class DiscoveryBrowser {
         t.resume()
     }
 
-    private static func ipv4String(_ addr: in_addr) -> String {
+    static func ipv4String(_ addr: in_addr) -> String {
         var a = addr
         var buf = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
         inet_ntop(AF_INET, &a, &buf, socklen_t(buf.count))
         return String(cString: buf)
+    }
+
+    /// 判断网卡类型：Thunderbolt Bridge / USB 网卡 / 以太网都按有线处理，Wi-Fi 单独标记。
+    static func classifyInterface(_ name: String) -> (wired: Bool, label: String) {
+        if name.hasPrefix("bridge") {
+            return (true, name == "bridge0" ? "Thunderbolt Bridge" : name)
+        }
+        let arr = SCNetworkInterfaceCopyAll()
+        let n = CFArrayGetCount(arr)
+        for idx in 0..<n {
+            guard let raw = CFArrayGetValueAtIndex(arr, idx) else { continue }
+            let iface = unsafeBitCast(raw, to: SCNetworkInterface.self)
+            let bsd = (SCNetworkInterfaceGetBSDName(iface) as String?) ?? ""
+            if bsd != name { continue }
+            let type = (SCNetworkInterfaceGetInterfaceType(iface) as String?) ?? ""
+            let disp = (SCNetworkInterfaceGetLocalizedDisplayName(iface) as String?) ?? ""
+            if type == "IEEE80211" {
+                return (false, disp.isEmpty ? "Wi-Fi" : disp)
+            }
+            if type == "Ethernet" || type == "Bridge" {
+                return (true, disp.isEmpty ? name : disp)
+            }
+            if !disp.isEmpty { return (true, disp) }
+        }
+        if name.hasPrefix("ap") || name.hasPrefix("awdl") || name.hasPrefix("llw") {
+            return (false, "Wi-Fi")
+        }
+        return (false, name.isEmpty ? "Wi-Fi" : name)
+    }
+
+    /// 按目标 IP 匹配本机同网段网卡：既用于识别有线/Wi-Fi，也用于给发送端指定出口网卡（--bind-ip）。
+    static func localLink(forPeer peerIP: String) -> (ip: String, iface: String, wired: Bool, linkName: String)? {
+        var peer = in_addr()
+        guard inet_pton(AF_INET, peerIP, &peer) == 1 else { return nil }
+        let peerHost = UInt32(bigEndian: peer.s_addr)
+        var ifap: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&ifap) == 0, let first = ifap else { return nil }
+        defer { freeifaddrs(ifap) }
+        var best: (ip: String, iface: String, wired: Bool, linkName: String)? = nil
+        var p: UnsafeMutablePointer<ifaddrs>? = first
+        while let cur = p {
+            defer { p = cur.pointee.ifa_next }
+            let flags = Int32(cur.pointee.ifa_flags)
+            guard (flags & IFF_UP) != 0, (flags & IFF_LOOPBACK) == 0,
+                  let sa = cur.pointee.ifa_addr, sa.pointee.sa_family == UInt8(AF_INET),
+                  let msa = cur.pointee.ifa_netmask else { continue }
+            let name = cur.pointee.ifa_name.map { String(cString: $0) } ?? ""
+            if name.hasPrefix("utun") || name.hasPrefix("awdl") || name.hasPrefix("llw")
+                || name.hasPrefix("anpi") || name.hasPrefix("ap") { continue }
+            let addr = sa.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee.sin_addr }
+            let mask = msa.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee.sin_addr }
+            let localHost = UInt32(bigEndian: addr.s_addr)
+            let maskHost = UInt32(bigEndian: mask.s_addr)
+            if (peerHost & maskHost) != (localHost & maskHost) { continue }
+            let info = classifyInterface(name)
+            let cand = (ip: ipv4String(addr), iface: name, wired: info.wired, linkName: info.label)
+            if best == nil || (cand.wired && !(best?.wired ?? false)) {
+                best = cand
+                if cand.wired { break }
+            }
+        }
+        return best
     }
 
     /// 所有本机 IPv4 网卡的定向广播地址 + 受限广播 255.255.255.255
@@ -265,6 +335,8 @@ final class DiscoveryBrowser {
             let srcIP = DiscoveryBrowser.ipv4String(from.sin_addr)
             let jsonIP = (obj["ip"] as? String) ?? ""
             let ip = !srcIP.isEmpty && srcIP != "0.0.0.0" ? srcIP : jsonIP
+            guard !ip.isEmpty else { continue }
+            let link = DiscoveryBrowser.localLink(forPeer: ip)
             let id = (obj["id"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "ip-\(ip)-\((obj["port"] as? Int) ?? 47777)"
             let d = DiscoveredDevice(
                 id: id,
@@ -282,12 +354,15 @@ final class DiscoveryBrowser {
                 busy: (obj["busy"] as? Bool) ?? false,
                 appVersion: (obj["ver"] as? String) ?? "",
                 hdr: (obj["hdr"] as? Bool) ?? false,
+                linkWired: link?.wired ?? false,
+                linkName: link?.linkName ?? "",
                 lastSeen: Date()
             )
-            if !ip.isEmpty {
-                latest[id] = d
-                changed = true
-            }
+            // 同一台设备同时经 Wi-Fi 与有线应答时优先使用有线地址；
+            // 不刷新旧有线条目的 lastSeen，拔线后 6 秒超时自然回落到 Wi-Fi。
+            if let old = latest[id], old.linkWired, !d.linkWired { continue }
+            latest[id] = d
+            changed = true
         }
         if changed { publish() }
     }
@@ -362,17 +437,63 @@ enum SelfIdentity {
         }
         return !prefer.isEmpty ? prefer : (!fallback.isEmpty ? fallback : "127.0.0.1")
     }
+    /// 按请求来源地址选路，返回本机实际会用于回复该请求的 IPv4（多网卡时可能是 Thunderbolt Bridge / USB 网卡）。
+    static func localIPv4(routingTo peer: sockaddr_in) -> String {
+        let s = socket(AF_INET, SOCK_DGRAM, 0)
+        guard s >= 0 else { return localIPv4() }
+        defer { close(s) }
+        var dst = peer
+        dst.sin_port = CFSwapInt16HostToBig(47779)
+        let r = withUnsafePointer(to: &dst) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+            connect(s, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+        } }
+        guard r == 0 else { return localIPv4() }
+        var local = sockaddr_in()
+        var len = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let g = withUnsafeMutablePointer(to: &local) { lp in
+            lp.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(s, $0, &len) }
+        }
+        guard g == 0 else { return localIPv4() }
+        let ip = DiscoveryBrowser.ipv4String(local.sin_addr)
+        return ip.isEmpty || ip == "0.0.0.0" ? localIPv4() : ip
+    }
+    /// 列出本机所有非回环 IPv4 及网卡类型，方便在设置页确认有线/无线地址。
+    static func networkSummary() -> String {
+        var items: [String] = []
+        var seen = Set<String>()
+        var ifap: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&ifap) == 0, let first = ifap else { return localIPv4() }
+        defer { freeifaddrs(ifap) }
+        var p: UnsafeMutablePointer<ifaddrs>? = first
+        while let cur = p {
+            defer { p = cur.pointee.ifa_next }
+            let flags = Int32(cur.pointee.ifa_flags)
+            guard (flags & IFF_UP) != 0, (flags & IFF_LOOPBACK) == 0,
+                  let sa = cur.pointee.ifa_addr, sa.pointee.sa_family == UInt8(AF_INET) else { continue }
+            let name = cur.pointee.ifa_name.map { String(cString: $0) } ?? ""
+            if name.hasPrefix("utun") || name.hasPrefix("awdl") || name.hasPrefix("llw")
+                || name.hasPrefix("anpi") || name.hasPrefix("ap") { continue }
+            let addr = sa.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee.sin_addr }
+            let ip = DiscoveryBrowser.ipv4String(addr)
+            if ip.isEmpty || ip.hasPrefix("127.") || seen.contains(ip) { continue }
+            seen.insert(ip)
+            let info = DiscoveryBrowser.classifyInterface(name)
+            items.append("\(ip)（\(info.label)）")
+        }
+        return items.isEmpty ? localIPv4() : items.joined(separator: " · ")
+    }
     static func esc(_ s: String) -> String {
         s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
     }
     static var hdrDisplayCapable = true
-    static func json(busy: Bool) -> String {
+    static func json(busy: Bool, ip: String? = nil) -> String {
         var count: UInt32 = 0
         CGGetActiveDisplayList(0, nil, &count)
         let w = Int(CGDisplayPixelsWide(CGMainDisplayID()))
         let h = Int(CGDisplayPixelsHigh(CGMainDisplayID()))
         let hdrOn = UserDefaults.standard.bool(forKey: "receiverHDR")
-        return "{\"v\":1,\"app\":\"DuoCast Mac\",\"ver\":\"1.10.1\",\"id\":\"\(deviceId)\",\"name\":\"\(esc(hostName))\",\"model\":\"\(esc(model))\",\"ip\":\"\(localIPv4())\",\"port\":47777,\"discoverPort\":47779,\"width\":\(w),\"height\":\(h),\"refresh\":\(displayRefresh),\"monitors\":\(max(1, Int(count))),\"gpu\":\"\(esc(gpuName))\",\"hwdec\":true,\"busy\":\(busy ? "true" : "false"),\"hdr\":true,\"hdrEnabled\":\(hdrOn ? "true" : "false"),\"hdrDisplay\":\(hdrDisplayCapable ? "true" : "false"),\"hdrCodecs\":\"hevc-main10\",\"dv\":false}"
+        let advertiseIP = ip ?? localIPv4()
+        return "{\"v\":1,\"app\":\"DuoCast Mac\",\"ver\":\"\(duocastVersion)\",\"id\":\"\(deviceId)\",\"name\":\"\(esc(hostName))\",\"model\":\"\(esc(model))\",\"ip\":\"\(esc(advertiseIP))\",\"port\":47777,\"discoverPort\":47779,\"width\":\(w),\"height\":\(h),\"refresh\":\(displayRefresh),\"monitors\":\(max(1, Int(count))),\"gpu\":\"\(esc(gpuName))\",\"hwdec\":true,\"busy\":\(busy ? "true" : "false"),\"hdr\":true,\"hdrEnabled\":\(hdrOn ? "true" : "false"),\"hdrDisplay\":\(hdrDisplayCapable ? "true" : "false"),\"hdrCodecs\":\"hevc-main10\",\"dv\":false}"
     }
 }
 
@@ -429,7 +550,8 @@ final class DiscoveryResponder {
             }
             if n <= 0 { break }
             if n >= 5 && Data(buf.prefix(5)) == Data("DCDQ1".utf8) {
-                let pkt = Array(("DCDR1" + SelfIdentity.json(busy: isBusy?() ?? false)).utf8)
+                let replyIP = SelfIdentity.localIPv4(routingTo: from)
+                let pkt = Array(("DCDR1" + SelfIdentity.json(busy: isBusy?() ?? false, ip: replyIP)).utf8)
                 _ = withUnsafePointer(to: &from) { fp in
                     fp.withMemoryRebound(to: sockaddr.self, capacity: 1) { sp in
                         sendto(fd, pkt, pkt.count, 0, sp, fl)
@@ -698,8 +820,9 @@ final class SenderController: ObservableObject {
         pairedDeviceName = d.name
         saveLastDevice(d)
         if autoAdapt { applyAutoAdapt(width: d.width, height: d.height, refresh: d.refresh, hwDec: d.hwDec) }
-        appendLog("✓ 已配对 \(d.name)（\(d.model)，\(d.screenLabel)，\(d.ip):\(d.port)）" + (autoAdapt ? "，已自动适配推流参数" : ""))
-        if !running { statusText = "已选择 \(d.name)（\(d.ip):\(d.port)），点「启动发送」开始" }
+        let linkDesc = d.linkWired ? "有线\(d.linkName.isEmpty ? "" : " · \(d.linkName)")" : "Wi-Fi"
+        appendLog("✓ 已配对 \(d.name)（\(d.model)，\(linkDesc)，\(d.screenLabel)，\(d.ip):\(d.port)）" + (autoAdapt ? "，已自动适配推流参数" : ""))
+        if !running { statusText = "已选择 \(d.name)（\(d.ip):\(d.port)，\(linkDesc)），点「启动发送」开始" }
     }
 
     func unpair() {
@@ -714,7 +837,7 @@ final class SenderController: ObservableObject {
         guard !running else { appendLog("请先停止发送，再切换接收端"); return }
         guard !devices.isEmpty else {
             statusText = "未发现局域网内的 DuoCast 接收端"
-            appendLog("未发现接收端：请确认 Windows 端已运行 DuoCast.exe，且两台电脑在同一局域网、Mac 允许了「本地网络」权限")
+            appendLog("未发现接收端：请确认 Windows 端已运行 DuoCast.exe，且两台电脑在同一局域网（Wi-Fi / 有线）、Mac 允许了「本地网络」权限")
             return
         }
         if let p = devices.first(where: { $0.id == pairedDeviceID }) { pair(with: p); return }
@@ -822,8 +945,13 @@ final class SenderController: ObservableObject {
 
     func buildArguments() -> [String] {
         var a: [String] = []
-        a += ["--host", host.trimmingCharacters(in: .whitespacesAndNewlines)]
+        let targetHost = host.trimmingCharacters(in: .whitespacesAndNewlines)
+        a += ["--host", targetHost]
         a += ["--port", port.trimmingCharacters(in: .whitespacesAndNewlines)]
+        // 自动选择通往接收端的本机网卡：双网卡（Wi-Fi + 雷电桥/USB 网卡）时避免系统误走 Wi-Fi。
+        if let link = DiscoveryBrowser.localLink(forPeer: targetHost) {
+            a += ["--bind-ip", link.ip]
+        }
         a += ["--fps", "\(fpsValue)"]
         a += ["--bitrate", "\(Int(bitrate))"]
         if useVirtual {
@@ -1477,8 +1605,8 @@ struct ContentView: View {
                         .background(Capsule().fill(Color.primary.opacity(0.06)))
                 }
                 Text(c.mode == .send
-                     ? lang.t("Mac → Windows · 无线扩展屏，120Hz 低延迟", "Mac → Windows · wireless extended display, 120 Hz, low latency")
-                     : lang.t("Windows → Mac · 无线投屏接收端", "Windows → Mac · wireless display receiver"))
+                     ? lang.t("Mac → Windows · 扩展屏，120Hz 低延迟", "Mac → Windows · extended display, 120 Hz, low latency")
+                     : lang.t("Windows → Mac · 投屏接收端（Wi-Fi / 有线）", "Windows → Mac · display receiver (Wi-Fi / wired)"))
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
             }
@@ -1822,8 +1950,8 @@ struct ContentView: View {
                 return lang.t("已配对的「\(name)」离线，正在重新搜索…", "Paired “\(name)” is offline — searching again…")
             }
             return c.mode == .receive
-                ? lang.t("正在搜索同一 Wi-Fi 下的 Windows 发送端…", "Searching for a Windows sender on the same Wi-Fi…")
-                : lang.t("正在搜索同一 Wi-Fi 下的 Windows 接收端…", "Searching for a Windows receiver on the same Wi-Fi…")
+                ? lang.t("正在搜索局域网（Wi-Fi / 有线）内的 Windows 发送端…", "Searching for a Windows sender on Wi-Fi / wired LAN…")
+                : lang.t("正在搜索局域网（Wi-Fi / 有线）内的 Windows 接收端…", "Searching for a Windows receiver on Wi-Fi / wired LAN…")
         }
         let n = c.devices.count
         return lang.t("发现 \(n) 台 Windows 电脑 · 点选即可配对", "\(n) Windows computer\(n == 1 ? "" : "s") found · click to pair")
@@ -1872,7 +2000,7 @@ struct ContentView: View {
                                  : lang.t("「\(c.pairedDeviceName)」当前离线", "“\(c.pairedDeviceName)” is offline"))
                                 .font(.system(size: 12.5, weight: .medium))
                             Text(c.pairedDeviceID.isEmpty
-                                 ? lang.t("请确认 Windows 已打开 DuoCast，且两台电脑连接同一 Wi-Fi", "Make sure DuoCast is open on Windows and both computers are on the same Wi-Fi")
+                                 ? lang.t("请确认 Windows 已打开 DuoCast，且两台电脑连接同一 Wi-Fi 或有线网络（Thunderbolt Bridge / USB 网卡）", "Make sure DuoCast is open on Windows and both computers share Wi-Fi or a wired link (Thunderbolt Bridge / USB Ethernet)")
                                  : lang.t("请确认 Windows 已打开 DuoCast；重新上线后会自动更新地址", "Make sure DuoCast is open on Windows; the address will update automatically when it returns"))
                                 .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
@@ -2220,8 +2348,8 @@ struct ContentView: View {
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.secondary)
                         .padding(.top, 1)
-                    Text(lang.t("本机 · \(SelfIdentity.hostName) · \(SelfIdentity.model) · \(SelfIdentity.localIPv4()) · ID \(SelfIdentity.deviceId)",
-                                "This Mac · \(SelfIdentity.hostName) · \(SelfIdentity.model) · \(SelfIdentity.localIPv4()) · ID \(SelfIdentity.deviceId)"))
+                    Text(lang.t("本机 · \(SelfIdentity.hostName) · \(SelfIdentity.model) · \(SelfIdentity.networkSummary()) · ID \(SelfIdentity.deviceId)",
+                                "This Mac · \(SelfIdentity.hostName) · \(SelfIdentity.model) · \(SelfIdentity.networkSummary()) · ID \(SelfIdentity.deviceId)"))
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
@@ -3309,12 +3437,12 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("DuoCast v\(duocastVersion)")
                         .font(.system(size: 14, weight: .semibold))
-                    Text(lang.t("把闲置笔记本变成真正的无线副屏 · Apache-2.0 开源",
+                    Text(lang.t("把闲置笔记本变成真正的副屏 · Apache-2.0 开源",
                                 "Turn an idle laptop into a real wireless second screen · Apache-2.0"))
                         .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
-                    Text(lang.t("© 2026 mixsad · SwiftUI / WPF / C++ · Apple Silicon + Intel 通用 · 局域网自动发现 · HDR10",
-                                "© 2026 mixsad · SwiftUI / WPF / C++ · Universal · LAN auto-discovery · HDR10"))
+                    Text(lang.t("© 2026 mixsad · SwiftUI / WPF / C++ · Apple Silicon + Intel 通用 · Wi-Fi / 有线自动发现 · HDR10",
+                                "© 2026 mixsad · SwiftUI / WPF / C++ · Universal · Wi-Fi / Wired auto-discovery · HDR10"))
                         .font(.system(size: 10.5))
                         .foregroundStyle(.tertiary)
                 }
@@ -3365,6 +3493,11 @@ struct DeviceRow: View {
                         Text(device.name)
                             .font(.system(size: 13, weight: .semibold))
                             .lineLimit(1)
+                        if device.linkWired {
+                            badge(lang.t("有线", "Wired"), color: .green)
+                        } else {
+                            badge("Wi-Fi", color: .secondary)
+                        }
                         if device.hdr { badge("HDR10", color: .cyan) }
                         if !device.model.isEmpty && device.model != device.name {
                             badge(device.model, color: .secondary)

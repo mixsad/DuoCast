@@ -23,15 +23,16 @@
 
 ## ✨ 中文
 
-> **DuoCast 不是“投屏软件”，而是一块真正的无线扩展屏。**
+> **DuoCast 不是“投屏软件”，而是一块真正的扩展屏。**
 > 把抽屉里那台吃灰的旧笔记本打开，它就能变成你主力电脑的第二块屏幕：不需要 HDMI 线、不需要采集卡，也不只是把主屏镜像过去——macOS 会把 DuoCast 创建的虚拟显示器当成一块真正的外接屏，窗口可以直接拖进去，鼠标从屏幕边缘滑过去就能继续工作。
-> Mac ↔ Windows 双向可用：Windows 闲置本可以当 Mac 的副屏，Mac 也可以接收 Windows 的画面。
+> Mac ↔ Windows 双向可用：平时走 Wi-Fi；想要更稳的低延迟，也可以用 **Thunderbolt / USB4 或 USB 网卡有线直连**，DuoCast 会自动识别并优先走有线。
 
 ### 为什么值得把旧笔记本留下来
 
 - **让闲置硬件重新上岗**：一台旧 Windows 笔记本 + 同一个 Wi-Fi，就能多出一块 2K 高刷副屏，不用拆机、不用装 Linux、不用改硬件。
 - **是真扩展屏，不是单纯投屏**：Mac 端通过虚拟显示器（或指定已有屏幕）扩展桌面；浏览器的参考文档、终端、聊天窗口拖到副屏，主屏继续专注手头的工作。
 - **自动发现，一点就连**：同一局域网自动列出设备（名称、机型、分辨率、刷新率、GPU），点击即可配对；记住上次配对的电脑，换 IP 也能自动更新。
+- **有线连接优先（v1.11）**：自动识别 Thunderbolt Bridge（`bridge*`）、USB 网卡 / USB-C 转以太网、USB 网络共享（RNDIS/NCM）等有线接口；同一设备同时经 Wi-Fi 与有线应答时优先选有线，发送端用 `--bind-ip` 绑定有线出口网卡，设备列表显示「有线」／「Wi-Fi」标记；拔线后约 6–10 秒自动回落到 Wi-Fi。
 - **高刷低延迟**：目标 120Hz（可选 60 / 90 / 120 / 144Hz），硬件 H.264 / HEVC 编码 + 自研 UDP 传输（分片、NACK 选择性重传、关键帧快速恢复、自适应码率 ABR）。
 - **HDR10 双向可选**：HEVC Main10 10-bit（BT.2020 / PQ）；不满足条件时自动回退 SDR 或做色调映射，默认关闭、开启即用。
 - **不打断你正在做的事**：接收窗口默认窗口化，不会一启动就全屏盖住所有应用；需要沉浸时再切全屏。Mac 端「一键关闭虚拟屏」会立即结束采集、编码和虚拟屏进程，性能占用马上清零。
@@ -54,7 +55,15 @@
   <img src="docs/screenshots/settings-en.png" width="49%" alt="DuoCast Settings (English)" />
 </p>
 
-### v1.10.1 更新亮点
+### v1.11 更新亮点
+
+- **有线连接支持（Thunderbolt / USB4 / USB 网卡）**：发现协议会遍历所有启用的 IPv4 接口（包括 Thunderbolt Bridge、USB-C 转以太网、RNDIS/NCM），应答按请求来源接口返回本机正确 IP。
+- **有线自动优先**：同一台设备同时出现在 Wi-Fi 与有线时，Mac 与 Windows 两端都会优先保留有线地址；拔线后自动回落到 Wi-Fi，不用手动切换。
+- **发送端绑定出口网卡**：Mac 与 Windows 发送端新增 `--bind-ip`，双网卡（Wi-Fi + 雷电桥 / USB 网卡）时强制从有线接口发送 TCP 控制与 UDP 视频，避免系统误走 Wi-Fi。
+- **界面标识更清楚**：设备列表新增「有线」/「Wi-Fi」徽标与网卡名；Mac 设置页显示全部本机 IPv4 及网卡类型，方便确认有线地址。
+- **普通 USB-C 数据线说明**：普通充电/数据线不会自动变成网线；可用的是系统已提供 IP 链路的 Thunderbolt / USB4 直连、USB 网卡 + 网线或 USB 网络共享，详见下方「有线直连怎么接」。
+
+### v1.10.1 更新亮点（历史）
 
 - **macOS 安装包按芯片拆分**：分别提供 `DuoCast-v1.10.1-macOS-AppleSilicon.zip`（arm64，M 系列芯片）与 `DuoCast-v1.10.1-macOS-Intel.zip`（x86_64，Intel 芯片），不再把两种架构塞进同一个 Universal 大包；每个包只保留对应架构的原生代码，下载更明确、体积更小。
 - **应用内更新按芯片选包**：更新器会识别当前 Mac 是 Apple Silicon 还是 Intel，自动下载匹配的安装包，不会让 Intel Mac 误下 Apple Silicon 包；旧版通用命名资产仍保留兼容回退。
@@ -85,19 +94,32 @@
 
 | 平台 / 芯片 | 下载文件 | 说明 |
 |---|---|---|
-| macOS · **Apple Silicon**（M1 / M2 / M3 / M4 等） | `DuoCast-v1.10.1-macOS-AppleSilicon.zip` | 解压后把 `DuoCast.app` 拖进「应用程序」；**arm64 原生包，仅用于 Apple 芯片 Mac**；首次打开需授予「屏幕录制」权限（键鼠转发才需要「辅助功能」） |
-| macOS · **Intel**（Intel Core i5 / i7 / i9 等） | `DuoCast-v1.10.1-macOS-Intel.zip` | 解压后把 `DuoCast.app` 拖进「应用程序」；**x86_64 原生包，仅用于 Intel 芯片 Mac**；Intel 端投屏使用 SDR H.264 |
-| Windows | `DuoCast-v1.10.1-Windows.zip` | 解压后运行 `DuoCast.exe`，免安装、无需管理员权限；首次运行如遇防火墙提示请允许专用网络 |
+| macOS · **Apple Silicon**（M1 / M2 / M3 / M4 等） | `DuoCast-v1.11.0-macOS-AppleSilicon.zip` | 解压后把 `DuoCast.app` 拖进「应用程序」；**arm64 原生包，仅用于 Apple 芯片 Mac**；首次打开需授予「屏幕录制」权限（键鼠转发才需要「辅助功能」） |
+| macOS · **Intel**（Intel Core i5 / i7 / i9 等） | `DuoCast-v1.11.0-macOS-Intel.zip` | 解压后把 `DuoCast.app` 拖进「应用程序」；**x86_64 原生包，仅用于 Intel 芯片 Mac**；Intel 端投屏使用 SDR H.264 |
+| Windows | `DuoCast-v1.11.0-Windows.zip` | 解压后运行 `DuoCast.exe`，免安装、无需管理员权限；首次运行如遇防火墙提示请允许专用网络 |
 
 **不知道自己是什么芯片？** 点击屏幕左上角的苹果菜单  →「关于本机」：显示「**芯片：Apple M1 / M2 / M3 / M4…**」就下载 **AppleSilicon** 包；显示「**处理器：Intel Core i5 / i7 / i9…**」就下载 **Intel** 包。两个 macOS 包不能混用；应用内更新会自动选择匹配当前芯片的那一个。
 
-**环境要求**：macOS 14+（Apple Silicon 与 Intel 分别提供原生安装包；Intel Mac 投屏使用 SDR H.264；HDR 采集需要 Apple Silicon + macOS 15+）· Windows 10 1803+ / Windows 11（64 位）· 两台电脑连接同一个 Wi-Fi 或局域网（也可用数据线建立点对点网络）。
+**环境要求**：macOS 14+（Apple Silicon 与 Intel 分别提供原生安装包；Intel Mac 投屏使用 SDR H.264；HDR 采集需要 Apple Silicon + macOS 15+）· Windows 10 1803+ / Windows 11（64 位）· 两台电脑连接同一个 Wi-Fi / 局域网，或用 **Thunderbolt / USB4、USB 网卡 + 网线**建立有线连接（普通 USB-C 数据线不能直接组网）。
 
 ### 三步开始
 
-1. **两台电脑连同一个 Wi-Fi**（5GHz 或网线更稳），分别打开两端的 DuoCast。
+1. **两台电脑连同一个 Wi-Fi**（5GHz 更稳），分别打开两端的 DuoCast；如果两台之间能接 Thunderbolt / USB4 或 USB 网卡，DuoCast 会自动优先走有线。
 2. **Windows 端**（当副屏的那台旧笔记本）：选择 **「接收 Mac 画面」**，保持程序打开；它会自动出现在局域网设备列表里。
 3. **Mac 端**：选择 **「投屏到 Windows」**，在「Windows 设备」里点选那台电脑 → 点 **「启动发送」**。随后 macOS 会多出一块 **DuoCast Virtual Display**，把窗口拖进去即可。
+
+<details>
+<summary><b>有线直连怎么接（Thunderbolt / USB4、USB 网卡）</b></summary>
+
+DuoCast 使用操作系统已有的 IP 网络，不需要单独安装驱动。**普通 USB-C 充电 / 数据线连接两台笔记本不会自动变成网线**（除非两端都支持 Thunderbolt / USB4，或使用 USB-C 转以太网网卡）。可落地的有线方式：
+
+1. **Thunderbolt / USB4 直连（最推荐）**：用 Thunderbolt / USB4 线连接两台电脑的雷电 / USB4 口。Mac 在「系统设置 → 网络」出现「Thunderbolt Bridge」（`bridge0`），Windows 在「网络连接」出现 Thunderbolt Networking 网卡。系统通常会自动分配 `169.254.x.x` 链路本地地址；若没有，请给两端手动设置同网段 IPv4（例如 `10.10.10.1/24` 与 `10.10.10.2/24`，网关留空）。
+2. **USB-C / USB 网卡 + 网线**：用 USB-C 转以太网网卡（或笔记本自带 RJ45）加普通网线直连，或通过路由器 / 交换机；系统 DHCP 自动获取地址即可。
+3. **USB 网络共享（RNDIS / NCM）**：手机 USB 共享网络或支持 USB Gadget 的设备会给电脑增加一块网络接口，DuoCast 同样会识别为有线。
+4. **打开即用**：两端打开 DuoCast，设备列表里会出现「有线 · 网卡名」徽标；点击配对即可。同一台电脑同时连 Wi-Fi 与有线时，DuoCast 自动优先有线，并让发送端绑定有线出口网卡；拔掉有线后约 6–10 秒自动回落到 Wi-Fi。
+5. **防火墙与兜底**：Windows 可能把新有线网络识别为「公用网络」，请允许 DuoCast 通过防火墙（或把该网络设为专用网络），并放行 TCP / UDP `47777` 与 UDP `47779`。若自动发现被拦截，可在 Mac 端「手动连接」里直接填写对端有线 IP（Windows 端填写方式见 `windows/README.md`）。
+
+</details>
 
 想把 Windows 投到 Mac？两端各切换一次：Windows 选 **「投屏到 Mac」**，Mac 选 **「接收 Windows 画面」**，然后在设备列表选择对方。
 
@@ -125,7 +147,7 @@ VideoToolbox 硬件编码           UDP + NACK            D3D11 上屏（窗口 
 ```
 
 - **视频**：UDP 分片传输，接收端按缺口发 NACK，发送端从历史缓冲选择性重传；超时帧请求立即补关键帧；拥塞时 ABR 平滑降码率，随机丢包被重传恢复时不误降。
-- **发现**：两端常驻 UDP 47779，设备名称、型号、屏幕分辨率 / 刷新率、GPU、忙闲状态与 HDR 能力自动交换；配对记录按稳定设备 ID 保存。
+- **发现**：两端常驻 UDP 47779，在所有启用的 IPv4 接口（Wi-Fi 与有线）广播；应答按请求来源接口返回本机正确 IP，设备名称、型号、屏幕分辨率 / 刷新率、GPU、忙闲状态与 HDR 能力自动交换，并标记连接类型（有线 / Wi-Fi）；配对记录按稳定设备 ID 保存。
 - **输入**：默认不转发键鼠，macOS 原生处理虚拟屏里的交互；开启转发后支持鼠标、滚轮、键盘与 Unicode 文本注入。
 
 ### 实测参考（M1 Pro ↔ 拯救者 R9000P 2022 / RTX 3060 Laptop，Wi-Fi）
@@ -185,7 +207,7 @@ build_console.bat
 - **仅限可信局域网**：当前视频与输入通道未加密，不要把端口映射到公网；适合家里 / 办公室同一 Wi-Fi 或直连网线。
 - **不含音频与剪贴板同步**：专注把画面和基础键鼠做好。
 - **HDR10 采集需要 Apple Silicon + macOS 15+**：Intel Mac 发送端自动使用 SDR H.264；Windows 接收 HDR 需要系统 HEVC 视频扩展且显示器开启 Windows HDR；发送端需要支持 HEVC Main10 硬编的显卡。
-- **不同版本请同时升级**：发现协议与传输协议在 v1.5–v1.10.1 持续演进，两端保持同一版本体验最佳。
+- **不同版本请同时升级**：发现协议与传输协议在 v1.5–v1.11.0 持续演进，两端保持同一版本体验最佳。
 
 ### 给个 Star ⭐
 
@@ -197,15 +219,16 @@ build_console.bat
 
 ## ✨ English
 
-> **DuoCast is not just another screen-mirroring app — it is a real wireless extended display.**
+> **DuoCast is not just another screen-mirroring app — it is a real extended display.**
 > Open that old laptop sitting in your drawer and turn it into a genuine second screen for your main computer. No HDMI cable, no capture card, and no mirroring-only trick: macOS treats the virtual display created by DuoCast as a real external monitor. Drag windows onto it, move your cursor across the screen edge, and keep working.
-> It works both ways: a spare Windows laptop can become a second screen for your Mac, and a Mac can also receive a Windows desktop.
+> It works both ways: a spare Windows laptop can become a second screen for your Mac, and a Mac can also receive a Windows desktop. It runs over Wi-Fi, or over a **Thunderbolt / USB4 or USB Ethernet wired link** that DuoCast detects and prefers automatically.
 
 ### Why keep that old laptop around
 
 - **Give idle hardware a second life**: an old Windows laptop plus the Wi-Fi you already have becomes an extra 2K high-refresh display. No disassembly, no Linux install, no hardware mods.
 - **A true extended display, not just casting**: the Mac extends its desktop through a virtual monitor (or an existing display). Put reference docs, a terminal, or chat on the second screen while your main display stays focused.
 - **Zero-config discovery, one-click pairing**: DuoCast lists devices on the same LAN with name, model, resolution, refresh rate, and GPU. Pick one to pair; the last paired device is remembered and updates automatically if its IP changes.
+- **Wired-first (v1.11)**: detects Thunderbolt Bridge (`bridge*`), USB Ethernet / USB-C adapters, and USB network sharing (RNDIS/NCM). When one device answers over both Wi-Fi and wired, the wired address wins; the sender binds its TCP/UDP sockets to the wired NIC with `--bind-ip`, and the device list shows a Wired or Wi-Fi badge. Unplug the cable and it falls back to Wi-Fi within ~6–10 seconds.
 - **High refresh, low latency**: up to 120Hz (60 / 90 / 120 / 144Hz presets), hardware H.264 / HEVC encoding, and a custom UDP transport with fragmentation, selective NACK retransmission, fast keyframe recovery, and adaptive bitrate (ABR).
 - **Optional HDR10 in both directions**: HEVC Main10 10-bit (BT.2020 / PQ), with automatic SDR fallback or tone mapping when HDR is unavailable. Off by default, one switch to enable.
 - **Never gets in your way**: the receiver opens in a window by default instead of covering everything on launch; switch to fullscreen when you want it. On macOS, **Close Virtual Display** immediately stops capture, encoding, and the virtual display so the performance cost drops to zero.
@@ -228,10 +251,18 @@ build_console.bat
   <img src="docs/screenshots/settings-en.png" width="49%" alt="DuoCast Settings (English)" />
 </p>
 
-### What's new in v1.10.1
+### What's new in v1.11
 
-- **Split macOS downloads by chip**: `DuoCast-v1.10.1-macOS-AppleSilicon.zip` (arm64, M-series) and `DuoCast-v1.10.1-macOS-Intel.zip` (x86_64, Intel) are now separate native packages — no more one-size-fits-both Universal bundle. Each download contains only the matching architecture, making the choice obvious and the file smaller.
-- **Chip-aware in-app updates**: the updater detects whether it is running on Apple Silicon or Intel and downloads the matching package, so an Intel Mac can never accidentally pull the Apple Silicon build. Legacy Universal asset names remain supported as a fallback.
+- **Wired connection support (Thunderbolt / USB4 / USB Ethernet)**: discovery broadcasts across every active IPv4 interface (including Thunderbolt Bridge, USB-C Ethernet adapters, and RNDIS/NCM), and replies advertise the local IP of the interface the request arrived on.
+- **Wired preferred automatically**: when a device answers over both Wi-Fi and wired, both macOS and Windows keep the wired endpoint; unplugging the cable falls back to Wi-Fi automatically.
+- **Sender binds the egress NIC**: the macOS and Windows senders accept `--bind-ip`, forcing TCP control and UDP video out of the wired interface on dual-NIC machines instead of letting the OS pick Wi-Fi.
+- **Clearer link status**: device rows show a Wired / Wi-Fi badge plus the interface name; macOS Settings lists all local IPv4 addresses with their interface types.
+- **Note on plain USB-C cables**: a regular USB-C charging/data cable between two laptops does not create an IP network by itself. Use Thunderbolt / USB4 networking, a USB Ethernet adapter + cable, or USB network sharing — see “How to set up a wired link” below.
+
+### What's new in v1.10.1 (previous)
+
+- **Split macOS downloads by chip**: `DuoCast-v1.10.1-macOS-AppleSilicon.zip` (arm64, M-series) and `DuoCast-v1.10.1-macOS-Intel.zip` (x86_64, Intel) are now separate native packages — no more one-size-fits-both Universal bundle.
+- **Chip-aware in-app updates**: the updater detects whether it is running on Apple Silicon or Intel and downloads the matching package, so an Intel Mac can never accidentally pull the Apple Silicon build.
 - **Clearer download guidance**: README and GitHub Release now spell out “your Mac’s chip → which file to download”, including how to check “About This Mac”.
 - **Windows synced to v1.10.1**: version aligned, functionality unchanged from v1.10.
 
@@ -259,19 +290,32 @@ Get the latest build from **[Releases](https://github.com/mixsad/DuoCast/release
 
 | Platform / Chip | File | Notes |
 |---|---|---|
-| macOS · **Apple Silicon** (M1 / M2 / M3 / M4, etc.) | `DuoCast-v1.10.1-macOS-AppleSilicon.zip` | Unzip and move `DuoCast.app` to Applications. **arm64 native build — only for Apple-silicon Macs.** Grant **Screen Recording** on first launch; **Accessibility** is only needed for input forwarding. |
-| macOS · **Intel** (Intel Core i5 / i7 / i9, etc.) | `DuoCast-v1.10.1-macOS-Intel.zip` | Unzip and move `DuoCast.app` to Applications. **x86_64 native build — only for Intel Macs.** Intel Macs cast SDR H.264. |
-| Windows | `DuoCast-v1.10.1-Windows.zip` | Unzip and run `DuoCast.exe`. No installer or admin rights required. If Windows Firewall prompts, allow private networks. |
+| macOS · **Apple Silicon** (M1 / M2 / M3 / M4, etc.) | `DuoCast-v1.11.0-macOS-AppleSilicon.zip` | Unzip and move `DuoCast.app` to Applications. **arm64 native build — only for Apple-silicon Macs.** Grant **Screen Recording** on first launch; **Accessibility** is only needed for input forwarding. |
+| macOS · **Intel** (Intel Core i5 / i7 / i9, etc.) | `DuoCast-v1.11.0-macOS-Intel.zip` | Unzip and move `DuoCast.app` to Applications. **x86_64 native build — only for Intel Macs.** Intel Macs cast SDR H.264. |
+| Windows | `DuoCast-v1.11.0-Windows.zip` | Unzip and run `DuoCast.exe`. No installer or admin rights required. If Windows Firewall prompts, allow private networks. |
 
 **Not sure which chip you have?** Click the Apple menu  → **About This Mac**: if it says **“Chip: Apple M1 / M2 / M3 / M4…”**, download the **AppleSilicon** package; if it says **“Processor: Intel Core i5 / i7 / i9…”**, download the **Intel** package. The two macOS packages are not interchangeable; the in-app updater automatically selects the right one for your Mac.
 
-**Requirements**: macOS 14+ (separate native builds for Apple Silicon and Intel; Intel Macs cast SDR H.264; HDR capture requires Apple Silicon + macOS 15+) · Windows 10 1803+ / Windows 11 (64-bit) · both computers on the same Wi-Fi or LAN (a direct data cable also works).
+**Requirements**: macOS 14+ (separate native builds for Apple Silicon and Intel; Intel Macs cast SDR H.264; HDR capture requires Apple Silicon + macOS 15+) · Windows 10 1803+ / Windows 11 (64-bit) · both computers on the same Wi-Fi or LAN, or connected by a **Thunderbolt / USB4 link or USB Ethernet adapter + cable** (a plain USB-C charging/data cable does not create a network by itself).
 
 ### Quick start
 
-1. **Connect both computers to the same Wi-Fi** (5GHz or Ethernet is smoother) and open DuoCast on both ends.
+1. **Connect both computers to the same Wi-Fi** (5GHz is smoother) and open DuoCast on both ends. If a Thunderbolt / USB4 link or USB Ethernet adapter is available, DuoCast prefers it automatically.
 2. **Windows side** (the spare laptop acting as the second screen): choose **“接收 Mac 画面” (Receive Mac screen)** and leave it open. It will appear in the LAN device list automatically.
 3. **Mac side**: choose **“投屏到 Windows” (Cast to Windows)**, select the Windows PC under **Windows 设备**, and click **“启动发送” (Start)**. A **DuoCast Virtual Display** appears in macOS; drag your windows into it.
+
+<details>
+<summary><b>How to set up a wired link (Thunderbolt / USB4, USB Ethernet)</b></summary>
+
+DuoCast uses the IP network already provided by your operating system — no extra driver is needed. **A regular USB-C charging/data cable between two laptops does not become an Ethernet cable by itself** (unless both ends support Thunderbolt / USB4, or you use a USB-C to Ethernet adapter). Practical wired setups:
+
+1. **Thunderbolt / USB4 direct link (recommended)**: connect both computers' Thunderbolt / USB4 ports with a Thunderbolt / USB4 cable. macOS shows **Thunderbolt Bridge** (`bridge0`) under System Settings → Network; Windows shows a Thunderbolt Networking adapter under Network Connections. Both usually get a `169.254.x.x` link-local address automatically; if not, assign manual IPv4 addresses in the same subnet (for example `10.10.10.1/24` and `10.10.10.2/24`, gateway blank).
+2. **USB-C / USB Ethernet adapter + cable**: use a USB-C to Ethernet adapter (or a built-in RJ45 port) with a standard Ethernet cable, either directly or through a router/switch. DHCP just works.
+3. **USB network sharing (RNDIS / NCM)**: phone USB tethering or a USB-gadget-capable device adds a network interface that DuoCast also recognizes as wired.
+4. **Just open DuoCast**: the device row shows a **Wired · interface** badge; click to pair. When a computer is on both Wi-Fi and wired, DuoCast keeps the wired endpoint and binds the sender to the wired NIC; unplugging the cable falls back to Wi-Fi within ~6–10 seconds.
+5. **Firewall fallback**: Windows may classify a new direct-link adapter as a Public network. Allow DuoCast through Windows Firewall (or set that network to Private) and permit TCP/UDP `47777` and UDP `47779`. If discovery is blocked, enter the peer's wired IP manually on the Mac side (see `windows/README.md` for the Windows side).
+
+</details>
 
 Want to cast Windows to Mac instead? Switch both modes: **“投屏到 Mac”** on Windows and **“接收 Windows 画面”** on Mac, then pick the other computer from the list.
 
@@ -299,7 +343,7 @@ VideoToolbox hardware encode     UDP + NACK          D3D11 present (window / ful
 ```
 
 - **Video**: fragmented UDP with NACK-driven selective retransmission from a history buffer, immediate keyframe requests on frame loss, and smooth ABR on real congestion (packet loss recovered by NACK does not trigger a needless bitrate drop).
-- **Discovery**: both ends answer on UDP 47779 and exchange name, model, display resolution / refresh rate, GPU, busy state, and HDR capabilities. Pairing is stored by a stable device ID.
+- **Discovery**: both ends answer on UDP 47779 across every active IPv4 interface (Wi-Fi and wired). Replies advertise the local IP of the interface the request came from and exchange name, model, display resolution / refresh rate, GPU, busy state, HDR capabilities, and link type (Wired / Wi-Fi). Pairing is stored by a stable device ID.
 - **Input**: forwarding is off by default; when enabled, it supports mouse, wheel, keyboard, and Unicode text injection.
 
 ### Measured reference (M1 Pro ↔ Legion R9000P 2022 / RTX 3060 Laptop, Wi-Fi)
@@ -359,7 +403,7 @@ The script builds the receiver and sender kernels, then embeds both plus `consol
 - **Trusted LAN only**: video and input channels are currently unencrypted. Do not expose the ports to the public internet; use it at home or in a trusted office network.
 - **No audio or clipboard sync**: the project focuses on a great picture and basic input.
 - **HDR10 capture requires Apple Silicon + macOS 15+**: Intel Macs automatically send SDR H.264; the Windows HEVC Video Extension and Windows HDR enabled on the receiver are needed for HDR playback; the sender needs a GPU with HEVC Main10 hardware encoding.
-- **Keep both ends on the same version**: discovery and transport evolved through v1.5–v1.10.1.
+- **Keep both ends on the same version**: discovery and transport evolved through v1.5–v1.11.0.
 
 ### Star the project ⭐
 

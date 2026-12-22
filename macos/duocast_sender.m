@@ -53,6 +53,7 @@ static int gNoInput = 0;
 static int gHiDPI = 0;                         // 1 = 虚拟屏 HiDPI 2× 渲染（逻辑分辨率 = canvas/2，按 canvas 像素渲染）
 static int gHdr = 0;                           // 1 = HDR10：SCK 10-bit BT.2020/PQ 采集 + HEVC Main10 编码（--hdr）
 static int gUseExistingDisplay = 0;            // >0 时使用已有 displayID
+static const char *gBindIp = NULL;             // --bind-ip：指定出口网卡 IP（有线/雷电桥直连时避免误走 Wi-Fi）
 static CGDirectDisplayID gDisplayID = kCGNullDirectDisplay;
 static id gVirtualDisplay = nil;               // 必须强引用，否则虚拟屏会被销毁
 
@@ -391,6 +392,24 @@ static void startNetWriter(void) {
 }
 
 // 与接收端协商 UDP 视频通道：新接收端 accept 后立刻发 "DCU1" + u16 端口；旧接收端不发 → 回退 TCP 视频
+// 把 socket 绑定到指定本机网卡 IP，确保双网卡机器走有线/指定链路
+static int bindLocalIPv4(int fd) {
+    if (!gBindIp || !gBindIp[0]) return 0;
+    struct sockaddr_in la;
+    memset(&la, 0, sizeof(la));
+    la.sin_family = AF_INET;
+    la.sin_port = 0;
+    if (inet_pton(AF_INET, gBindIp, &la.sin_addr) != 1) {
+        fprintf(stderr, "[!] --bind-ip 不是合法 IPv4: %s\n", gBindIp);
+        return -1;
+    }
+    if (bind(fd, (struct sockaddr *)&la, sizeof(la)) != 0) {
+        fprintf(stderr, "[!] 绑定本地网卡 %s 失败: %s\n", gBindIp, strerror(errno));
+        return -1;
+    }
+    return 0;
+}
+
 static void trySetupUdp(int tcpFd, const struct sockaddr_in *sa) {
     struct pollfd pfd; memset(&pfd, 0, sizeof(pfd));
     pfd.fd = tcpFd; pfd.events = POLLIN;
@@ -409,13 +428,15 @@ static void trySetupUdp(int tcpFd, const struct sockaddr_in *sa) {
         // TCP 握手超时（接收端主循环可能还没来得及 accept）：改用 UDP 探测再问一次
         int probe = socket(AF_INET, SOCK_DGRAM, 0);
         if (probe >= 0) {
-            struct timeval ptv = { 0, 50000 };
-            setsockopt(probe, SOL_SOCKET, SO_RCVTIMEO, &ptv, sizeof(ptv));
-            uint8_t q[4] = { 'D', 'C', 'Q', '1' }, a[16];
-            for (int i = 0; i < 15 && got < 6; i++) {
-                sendto(probe, q, 4, 0, (const struct sockaddr *)sa, sizeof(*sa));
-                ssize_t r = recvfrom(probe, a, sizeof(a), 0, NULL, NULL);
-                if (r >= 6 && memcmp(a, "DCU1", 4) == 0) { memcpy(hello, a, 6); got = 6; break; }
+            if (bindLocalIPv4(probe) == 0) {
+                struct timeval ptv = { 0, 50000 };
+                setsockopt(probe, SOL_SOCKET, SO_RCVTIMEO, &ptv, sizeof(ptv));
+                uint8_t q[4] = { 'D', 'C', 'Q', '1' }, a[16];
+                for (int i = 0; i < 15 && got < 6; i++) {
+                    sendto(probe, q, 4, 0, (const struct sockaddr *)sa, sizeof(*sa));
+                    ssize_t r = recvfrom(probe, a, sizeof(a), 0, NULL, NULL);
+                    if (r >= 6 && memcmp(a, "DCU1", 4) == 0) { memcpy(hello, a, 6); got = 6; break; }
+                }
             }
             close(probe);
         }
@@ -427,6 +448,7 @@ static void trySetupUdp(int tcpFd, const struct sockaddr_in *sa) {
     int udpPort = hello[4] | (hello[5] << 8);
     int u = socket(AF_INET, SOCK_DGRAM, 0);
     if (u < 0) { perror("udp socket"); return; }
+    if (bindLocalIPv4(u) != 0) { close(u); return; }
     struct sockaddr_in ua = *sa;
     ua.sin_port = htons((uint16_t)udpPort);
     if (connect(u, (struct sockaddr *)&ua, sizeof(ua)) != 0) { perror("udp connect"); close(u); return; }
@@ -1318,6 +1340,7 @@ static void usage(const char *prog) {
         "用法: %s --host <Windows IP> [选项]\n"
         "  --host <ip>           Windows 接收端地址（必填）\n"
         "  --port <n>            TCP 端口，默认 47777\n"
+        "  --bind-ip <ip>        指定本机出口网卡 IP（有线/雷电桥直连且同时开着 Wi-Fi 时强制走有线，可省略）\n"
         "  --canvas <WxH>        虚拟显示器像素分辨率，默认 2880x1800\n"
         "  --hidpi               虚拟屏 HiDPI 2× 渲染：逻辑分辨率 = canvas 的一半（2880x1800 → 逻辑 1440x900），\n"
         "                        实际按 canvas 像素渲染（接近 Mac 视网膜屏的锐度）\n"
@@ -1343,6 +1366,7 @@ int main(int argc, const char *argv[]) {
         for (int i = 1; i < argc; i++) {
             if (!strcmp(argv[i], "--host") && i + 1 < argc) host = argv[++i];
             else if (!strcmp(argv[i], "--port") && i + 1 < argc) port = atoi(argv[++i]);
+            else if (!strcmp(argv[i], "--bind-ip") && i + 1 < argc) gBindIp = argv[++i];
             else if (!strcmp(argv[i], "--canvas") && i + 1 < argc) sscanf(argv[++i], "%dx%d", &gCanvasW, &gCanvasH);
             else if (!strcmp(argv[i], "--res") && i + 1 < argc) sscanf(argv[++i], "%dx%d", &gOutW, &gOutH);
             else if (!strcmp(argv[i], "--fps") && i + 1 < argc) gFps = atoi(argv[++i]);
@@ -1403,10 +1427,12 @@ int main(int argc, const char *argv[]) {
 
         // 每次重试都用全新的 socket：macOS 的本地网络策略(NECP)首次放行前会让 connect 立即失败，
         // 同一个 socket 失败后继续 connect 会卡在 EADDRINUSE，导致接收端已 accept 但发送端一直等到超时。
+        if (gBindIp && gBindIp[0]) printf("[*] 绑定本地出口网卡：%s\n", gBindIp);
         int fd = -1;
         for (int attempt = 0; attempt < 60; attempt++) {
             int s = socket(AF_INET, SOCK_STREAM, 0);
             if (s < 0) { perror("socket"); return 1; }
+            if (bindLocalIPv4(s) != 0) { close(s); return 1; }
             if (connect(s, (struct sockaddr *)&sa, sizeof(sa)) == 0) { fd = s; break; }
             close(s);
             if (attempt == 0) printf("[*] 等待 Windows 接收端 %s:%d ...\n", host, port);
